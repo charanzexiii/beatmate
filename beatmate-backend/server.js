@@ -1,4 +1,4 @@
-const express = require("express");
+﻿const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
@@ -163,7 +163,7 @@ function checkExecutable(command) {
 
         const child = spawn(
             command,
-            ["--version"],
+            [command === FFMPEG ? "-version" : "--version"],
             {
                 windowsHide: IS_WINDOWS
             }
@@ -1646,3 +1646,5 @@ setInterval(
     cleanupOldFiles,
     15 * 60 * 1000
 );
+
+
