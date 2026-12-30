@@ -6,356 +6,97 @@
     <title>BEATMATE</title>
     <link rel="shortcut icon" type="image/jpeg" href="beatmate.jpeg">
 <style>
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-}
-
+* { box-sizing: border-box; margin: 0; padding: 0; }
 body {
     min-height: 100vh;
     font-family: Arial, Helvetica, sans-serif;
     color: white;
     background: linear-gradient(135deg, #070b18, #11172a);
 }
-
 header {
-    width: 90%;
-    max-width: 1100px;
-    margin: auto;
-    padding: 25px 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+    width: 90%; max-width: 1100px; margin: auto; padding: 25px 0;
+    display: flex; justify-content: space-between; align-items: center;
 }
-
-.logo {
-    font-size: 30px;
-    font-weight: bold;
-    letter-spacing: 1px;
-    text-decoration: none;
-    color: inherit;
-}
-
-.logo span {
-    color: #7c5cff;
-}
-
-.status {
-    font-size: 13px;
-    color: #aaa;
-}
-
-main {
-    width: 90%;
-    max-width: 900px;
-    margin: 50px auto;
-    text-align: center;
-}
-
+.logo { font-size: 30px; font-weight: bold; letter-spacing: 1px; text-decoration: none; color: inherit; }
+.logo span { color: #7c5cff; }
+.status { font-size: 13px; color: #aaa; }
+main { width: 90%; max-width: 900px; margin: 50px auto; text-align: center; }
 .badge {
-    display: inline-block;
-    padding: 8px 15px;
-    border-radius: 50px;
-    background: rgba(124,92,255,.15);
-    color: #bdb0ff;
-    font-size: 12px;
-    margin-bottom: 20px;
+    display: inline-block; padding: 8px 15px; border-radius: 50px;
+    background: rgba(124,92,255,.15); color: #bdb0ff; font-size: 12px; margin-bottom: 20px;
 }
-
-h1 {
-    font-size: clamp(38px, 8vw, 68px);
-    line-height: 1.05;
-    margin-bottom: 20px;
-}
-
+h1 { font-size: clamp(38px, 8vw, 68px); line-height: 1.05; margin-bottom: 20px; }
 .gradient {
     background: linear-gradient(90deg, #7c5cff, #25c8ff);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-
-.subtitle {
-    color: #9da6bb;
-    max-width: 650px;
-    margin: 0 auto 35px;
-    line-height: 1.6;
-}
-
+.subtitle { color: #9da6bb; max-width: 650px; margin: 0 auto 35px; line-height: 1.6; }
 .card {
-    padding: 25px;
-    background: rgba(255,255,255,.05);
-    border: 1px solid rgba(255,255,255,.1);
-    border-radius: 20px;
-    box-shadow: 0 30px 80px rgba(0,0,0,.3);
+    padding: 25px; background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.1); border-radius: 20px;
 }
-
-.url-row {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 10px;
-}
-
+.url-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 input {
-    width: 100%;
-    padding: 15px;
-    border: 1px solid rgba(255,255,255,.1);
-    border-radius: 12px;
-    background: #080d1a;
-    color: white;
-    outline: none;
-    font-size: 15px;
+    width: 100%; padding: 15px; border: 1px solid rgba(255,255,255,.1);
+    border-radius: 12px; background: #080d1a; color: white; outline: none; font-size: 15px;
 }
-
-input:focus {
-    border-color: #7c5cff;
-}
-
 button {
-    border: none;
-    padding: 14px 22px;
-    border-radius: 12px;
+    border: none; padding: 14px 22px; border-radius: 12px;
     background: linear-gradient(135deg, #7c5cff, #4e83ff);
-    color: white;
-    font-weight: bold;
-    cursor: pointer;
-    font-size: 15px;
+    color: white; font-weight: bold; cursor: pointer; font-size: 15px;
 }
-
-button:hover {
-    opacity: .9;
-}
-
-button:disabled {
-    opacity: .5;
-    cursor: not-allowed;
-}
-
+button:disabled { opacity: .5; cursor: not-allowed; }
 .error {
-    display: none;
-    margin-top: 15px;
-    padding: 12px;
-    border-radius: 10px;
-    color: #ff9caf;
-    background: rgba(255,70,100,.1);
-    white-space: pre-wrap;
-    text-align: left;
+    display: none; margin-top: 15px; padding: 12px; border-radius: 10px;
+    color: #ff9caf; background: rgba(255,70,100,.1); text-align: left;
 }
-
-.error.show {
-    display: block;
-}
-
+.error.show { display: block; }
 .notice {
-    display: none;
-    margin-top: 15px;
-    padding: 12px;
-    border-radius: 10px;
-    color: #4ade80;
-    background: rgba(74,222,128,.12);
-    text-align: center;
-    font-weight: bold;
+    display: none; margin-top: 15px; padding: 12px; border-radius: 10px;
+    color: #4ade80; background: rgba(74,222,128,.12); font-weight: bold;
 }
-
-.notice.show {
-    display: block;
-}
-
-.result-area {
-    display: none;
-    margin-top: 25px;
-    padding-top: 25px;
-    border-top: 1px solid rgba(255,255,255,.1);
-}
-
-.result-area.show {
-    display: block;
-}
-
-.video-preview {
-    max-width: 480px;
-    margin: 0 auto 25px;
-}
-
-.video-preview img {
-    width: 100%;
-    border-radius: 14px;
-    margin-bottom: 14px;
-}
-
-.video-preview h2 {
-    font-size: 20px;
-    margin-bottom: 6px;
-}
-
-.video-preview p {
-    color: #9da6bb;
-    font-size: 15px;
-}
-
+.notice.show { display: block; }
+.result-area { display: none; margin-top: 25px; padding-top: 25px; border-top: 1px solid rgba(255,255,255,.1); }
+.result-area.show { display: block; }
+.video-preview { max-width: 480px; margin: 0 auto 25px; }
+.video-preview img { width: 100%; border-radius: 14px; margin-bottom: 14px; }
+.video-preview h2 { font-size: 20px; margin-bottom: 6px; }
+.video-preview p { color: #9da6bb; font-size: 15px; }
 .format-box {
-    max-width: 520px;
-    margin: 0 auto;
-    background: #ffffff;
-    color: #111827;
-    border-radius: 12px;
-    overflow: hidden;
-    text-align: left;
+    max-width: 520px; margin: 0 auto; background: #ffffff;
+    color: #111827; border-radius: 12px; overflow: hidden; text-align: left;
 }
-
-.tabs {
-    display: flex;
-    background: #f3f4f6;
-    border-bottom: 1px solid #e5e7eb;
-}
-
+.tabs { display: flex; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; }
 .tab-btn {
-    flex: 1;
-    background: transparent;
-    color: #4b5563;
-    border-radius: 0;
-    padding: 14px;
-    font-size: 16px;
-    font-weight: bold;
+    flex: 1; background: transparent; color: #4b5563; border-radius: 0;
+    padding: 14px; font-size: 16px; font-weight: bold;
 }
-
-.tab-btn.active {
-    background: #ffffff;
-    color: #dc2626;
-    border-bottom: 3px solid #dc2626;
-}
-
-.format-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.format-table th {
-    padding: 14px 18px;
-    font-size: 15px;
-    color: #111827;
-    border-bottom: 1px solid #e5e7eb;
-}
-
-.format-table td {
-    padding: 14px 18px;
-    border-bottom: 1px solid #f3f4f6;
-    font-size: 15px;
-    font-weight: 500;
-}
-
-.format-table tr:last-child td {
-    border-bottom: none;
-}
-
+.tab-btn.active { background: #ffffff; color: #dc2626; border-bottom: 3px solid #dc2626; }
+.format-table { width: 100%; border-collapse: collapse; }
+.format-table th, .format-table td { padding: 14px 18px; border-bottom: 1px solid #f3f4f6; font-size: 15px; }
 .dl-action-btn {
-    display: inline-block;
-    background: #2e7d32;
-    color: #ffffff;
-    padding: 10px 20px;
-    border-radius: 8px;
-    text-decoration: none;
-    font-weight: bold;
-    font-size: 14px;
-    cursor: pointer;
+    display: inline-block; background: #2e7d32; color: #ffffff;
+    padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px;
 }
-
-.dl-action-btn:hover {
-    background: #1b5e20;
-}
-
-.tab-panel {
-    display: none;
-}
-
-.tab-panel.active {
-    display: block;
-}
-
-.progress-container {
-    display: none;
-    max-width: 520px;
-    margin: 18px auto 0;
-    padding: 16px;
-    border-radius: 12px;
-    background: rgba(255,255,255,.04);
-    border: 1px solid rgba(255,255,255,.08);
-}
-
-.progress-container.show {
-    display: block;
-}
-
-.progress-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-    font-size: 14px;
-}
-
-.progress-percent {
-    color: #25c8ff;
-    font-weight: bold;
-    font-size: 16px;
-}
-
-.progress-bar {
-    width: 100%;
-    height: 12px;
-    background: #080d1a;
-    border-radius: 20px;
-    overflow: hidden;
-}
-
-.progress-fill {
-    width: 0%;
-    height: 100%;
-    background: linear-gradient(90deg, #7c5cff, #25c8ff);
-    border-radius: 20px;
-    transition: width .3s ease;
-}
-
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
 @media(max-width:700px) {
-    main {
-        margin-top: 30px;
-    }
-    .url-row {
-        grid-template-columns: 1fr;
-    }
-    .logo {
-        font-size: 24px;
-    }
+    .url-row { grid-template-columns: 1fr; }
+    .logo { font-size: 24px; }
 }
 </style>
 </head>
 <body>
 
 <header>
-    <a href="index.html" class="logo">
-        <span>▶</span>
-        BEATMATE
-    </a>
-    <div id="status" class="status">
-        Checking server...
-    </div>
+    <a href="/" class="logo"><span>▶</span> BEATMATE</a>
+    <div id="status" class="status">Checking server...</div>
 </header>
 
 <main>
-    <div class="badge">
-        FAST • INSTANT DIRECT DOWNLOAD
-    </div>
-
-    <h1>
-        Download
-        <span class="gradient">YouTube</span>
-        Videos & Audio
-    </h1>
-
-    <p class="subtitle">
-        Paste a YouTube URL, choose Audio or Video, and click Download to save immediately to your Downloads folder.
-    </p>
+    <div class="badge">FAST • INSTANT DIRECT DOWNLOAD</div>
+    <h1>Download <span class="gradient">YouTube</span> Videos & Audio</h1>
+    <p class="subtitle">Paste a YouTube URL, choose Audio or Video, and tap Download to save directly to your Downloads folder.</p>
 
     <div class="card">
         <form id="form">
@@ -383,24 +124,11 @@ button:disabled {
 
                 <div id="audioTab" class="tab-panel active">
                     <table class="format-table">
-                        <thead>
-                            <tr>
-                                <th>File type</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
+                        <thead><tr><th>File type</th><th>Action</th></tr></thead>
                         <tbody>
                             <tr>
-                                <td>M4A Audio — Instant</td>
-                                <td><a class="dl-action-btn" data-mode="direct" data-type="audio" data-quality="best">Download</a></td>
-                            </tr>
-                            <tr>
-                                <td>MP3 — 320kbps</td>
-                                <td><a class="dl-action-btn" data-mode="job" data-type="audio" data-quality="320">Download</a></td>
-                            </tr>
-                            <tr>
-                                <td>MP3 — 128kbps</td>
-                                <td><a class="dl-action-btn" data-mode="job" data-type="audio" data-quality="128">Download</a></td>
+                                <td>M4A Audio — High Quality</td>
+                                <td><a class="dl-action-btn" data-type="audio" data-quality="best">Download</a></td>
                             </tr>
                         </tbody>
                     </table>
@@ -408,41 +136,18 @@ button:disabled {
 
                 <div id="videoTab" class="tab-panel">
                     <table class="format-table">
-                        <thead>
-                            <tr>
-                                <th>File type</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
+                        <thead><tr><th>File type</th><th>Action</th></tr></thead>
                         <tbody>
                             <tr>
-                                <td>MP4 — 720p HD (Instant)</td>
-                                <td><a class="dl-action-btn" data-mode="direct" data-type="video" data-quality="720">Download</a></td>
+                                <td>MP4 — 720p HD</td>
+                                <td><a class="dl-action-btn" data-type="video" data-quality="720">Download</a></td>
                             </tr>
                             <tr>
                                 <td>MP4 — 360p (Fastest)</td>
-                                <td><a class="dl-action-btn" data-mode="direct" data-type="video" data-quality="360">Download</a></td>
-                            </tr>
-                            <tr>
-                                <td>MP4 — 1080p Full HD</td>
-                                <td><a class="dl-action-btn" data-mode="job" data-type="video" data-quality="1080">Download</a></td>
-                            </tr>
-                            <tr>
-                                <td>MP4 — 480p</td>
-                                <td><a class="dl-action-btn" data-mode="job" data-type="video" data-quality="480">Download</a></td>
+                                <td><a class="dl-action-btn" data-type="video" data-quality="360">Download</a></td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
-            </div>
-
-            <div id="progressContainer" class="progress-container">
-                <div class="progress-top">
-                    <span id="progressStatus">Preparing...</span>
-                    <span id="progressPercent" class="progress-percent">0%</span>
-                </div>
-                <div class="progress-bar">
-                    <div id="progressBar" class="progress-fill"></div>
                 </div>
             </div>
         </div>
@@ -451,7 +156,6 @@ button:disabled {
 
 <script>
 const API_BASE = window.location.origin;
-
 const form = document.getElementById("form");
 const urlInput = document.getElementById("url");
 const getButton = document.getElementById("getButton");
@@ -462,39 +166,19 @@ const resultArea = document.getElementById("resultArea");
 const thumbnail = document.getElementById("thumbnail");
 const title = document.getElementById("title");
 const channel = document.getElementById("channel");
-const progressContainer = document.getElementById("progressContainer");
-const progressBar = document.getElementById("progressBar");
-const progressPercent = document.getElementById("progressPercent");
-const progressStatus = document.getElementById("progressStatus");
 
 let videoData = null;
-let progressTimer = null;
 
-function showError(message) {
-    errorBox.textContent = message;
-    errorBox.classList.add("show");
-}
-
-function hideError() {
-    errorBox.textContent = "";
-    errorBox.classList.remove("show");
-}
-
-function showNotice(message) {
-    noticeBox.textContent = message;
-    noticeBox.classList.add("show");
-}
-
-function hideNotice() {
-    noticeBox.textContent = "";
-    noticeBox.classList.remove("show");
-}
+function showError(msg) { errorBox.textContent = msg; errorBox.classList.add("show"); }
+function hideError() { errorBox.textContent = ""; errorBox.classList.remove("show"); }
+function showNotice(msg) { noticeBox.textContent = msg; noticeBox.classList.add("show"); }
+function hideNotice() { noticeBox.textContent = ""; noticeBox.classList.remove("show"); }
 
 async function checkServer() {
     try {
-        const response = await fetch(API_BASE + "/api/test", { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error("Offline");
+        const res = await fetch(API_BASE + "/api/test", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error();
         status.textContent = "● Server Online";
         status.style.color = "#4ade80";
     } catch {
@@ -502,7 +186,6 @@ async function checkServer() {
         status.style.color = "#ff6b81";
     }
 }
-
 checkServer();
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -514,34 +197,27 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     });
 });
 
-form.addEventListener("submit", async function(event) {
-    event.preventDefault();
+form.addEventListener("submit", async function(e) {
+    e.preventDefault();
     hideError();
     hideNotice();
     resultArea.classList.remove("show");
-    progressContainer.classList.remove("show");
     videoData = null;
 
     const url = urlInput.value.trim();
-    if (!url) {
-        showError("Please enter a YouTube URL.");
-        return;
-    }
+    if (!url) return showError("Please enter a YouTube URL.");
 
     getButton.disabled = true;
     getButton.textContent = "Getting info...";
 
     try {
-        const response = await fetch(API_BASE + "/api/info", {
+        const res = await fetch(API_BASE + "/api/info", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url: url })
+            body: JSON.stringify({ url })
         });
-
-        const data = await response.json();
-        if (!response.ok) {
-            throw new Error(data.error || "Could not get video.");
-        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not get video.");
 
         videoData = data;
         thumbnail.src = data.thumbnail;
@@ -549,7 +225,7 @@ form.addEventListener("submit", async function(event) {
         channel.textContent = data.channel || "YouTube";
         resultArea.classList.add("show");
 
-        document.querySelectorAll(".dl-action-btn[data-mode='direct']").forEach((link) => {
+        document.querySelectorAll(".dl-action-btn").forEach((link) => {
             const params = new URLSearchParams({
                 url: videoData.url,
                 type: link.dataset.type,
@@ -558,8 +234,8 @@ form.addEventListener("submit", async function(event) {
             });
             link.href = API_BASE + "/api/download/direct?" + params.toString();
         });
-    } catch (error) {
-        showError(error.message);
+    } catch (err) {
+        showError(err.message);
     } finally {
         getButton.disabled = false;
         getButton.textContent = "Get Video";
@@ -567,87 +243,13 @@ form.addEventListener("submit", async function(event) {
 });
 
 document.querySelectorAll(".dl-action-btn").forEach((link) => {
-    link.addEventListener("click", async function(e) {
+    link.addEventListener("click", function(e) {
         if (!videoData) {
             e.preventDefault();
-            showError("Get the video information first.");
-            return;
+            return showError("Get the video information first.");
         }
-
         hideError();
-        hideNotice();
-
-        if (link.dataset.mode === "direct") {
-            showNotice("Downloading directly to your Downloads folder...");
-            return;
-        }
-
-        e.preventDefault();
-        progressContainer.classList.add("show");
-        progressBar.style.width = "0%";
-        progressPercent.textContent = "0%";
-        progressStatus.textContent = "Starting...";
-
-        try {
-            const response = await fetch(API_BASE + "/api/download/start", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    url: videoData.url,
-                    type: link.dataset.type,
-                    quality: link.dataset.quality
-                })
-            });
-
-            const data = await response.json();
-            if (!response.ok || !data.success) {
-                throw new Error(data.error || "Could not start download.");
-            }
-
-            const jobId = data.jobId;
-            if (progressTimer) clearInterval(progressTimer);
-
-            progressTimer = setInterval(async function() {
-                try {
-                    const statusResponse = await fetch(
-                        API_BASE + "/api/download/status/" + encodeURIComponent(jobId),
-                        { cache: "no-store" }
-                    );
-                    const statusData = await statusResponse.json();
-
-                    if (!statusResponse.ok) {
-                        throw new Error(statusData.error || "Progress error.");
-                    }
-
-                    const progress = Number(statusData.progress || 0);
-                    progressBar.style.width = progress + "%";
-                    progressPercent.textContent = progress + "%";
-                    progressStatus.textContent = statusData.status || "Downloading...";
-
-                    if (statusData.finished) {
-                        clearInterval(progressTimer);
-                        progressTimer = null;
-
-                        if (statusData.error) {
-                            throw new Error(statusData.error);
-                        }
-
-                        progressBar.style.width = "100%";
-                        progressPercent.textContent = "100%";
-                        progressStatus.textContent = "Download complete!";
-                        window.location.href = API_BASE + "/api/download/file/" + encodeURIComponent(jobId);
-                    }
-                } catch (err) {
-                    clearInterval(progressTimer);
-                    progressTimer = null;
-                    showError(err.message);
-                    progressStatus.textContent = "Download failed";
-                }
-            }, 800);
-        } catch (err) {
-            showError(err.message);
-            progressStatus.textContent = "Download failed";
-        }
+        showNotice("Starting download in your browser Downloads...");
     });
 });
 
