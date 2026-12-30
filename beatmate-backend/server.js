@@ -2,6 +2,7 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
+const { Readable } = require("stream");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -40,7 +41,9 @@ if (fs.existsSync(PUBLIC_DIR)) {
     app.use(express.static(PUBLIC_DIR, {
         setHeaders: (res, filePath) => {
             if (filePath.endsWith(".html")) {
-                res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+                res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+                res.setHeader("Pragma", "no-cache");
+                res.setHeader("Expires", "0");
             }
         }
     }));
@@ -50,7 +53,7 @@ function isYouTubeUrl(value) {
     try {
         const u = new URL(value);
         const h = u.hostname.toLowerCase().replace(/^www\./, "");
-        return h === "youtube.com" || h === "https://youtube.com" || h === "youtu.be";
+        return h === "youtube.com" || h === "m.youtube.com" || h === "youtu.be";
     } catch {
         return false;
     }
@@ -91,7 +94,7 @@ app.get("/api/test", (req, res) => {
 });
 
 /* =====================================================
-   1. ULTRA-FAST VIDEO INFO (ZERO RAM / 150ms)
+   1. ULTRA-FAST VIDEO INFO (ZERO RAM / ~150ms)
 ===================================================== */
 app.post("/api/info", async (req, res) => {
     try {
@@ -101,9 +104,9 @@ app.post("/api/info", async (req, res) => {
         }
 
         const videoId = extractVideoId(rawUrl);
-        const cleanUrl = videoId ? "https://youtube.com" + videoId : rawUrl;
+        const cleanUrl = videoId ? "https://www.youtube.com/watch?v=" + videoId : rawUrl;
 
-        const oembedUrl = "https://youtube.com" + encodeURIComponent(cleanUrl) + "&format=json";
+        const oembedUrl = "https://www.youtube.com/oembed?url=" + encodeURIComponent(cleanUrl) + "&format=json";
         const oembedRes = await fetch(oembedUrl);
 
         if (oembedRes.ok) {
@@ -113,7 +116,7 @@ app.post("/api/info", async (req, res) => {
                 id: videoId || "",
                 title: data.title || "YouTube Video",
                 channel: data.author_name || "YouTube",
-                thumbnail: videoId ? "https://ytimg.com" + videoId + "/hqdefault.jpg" : (data.thumbnail_url || ""),
+                thumbnail: videoId ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg" : (data.thumbnail_url || ""),
                 url: cleanUrl
             });
         }
@@ -139,7 +142,7 @@ app.get("/api/download/direct", async (req, res) => {
         }
 
         const videoId = extractVideoId(rawUrl);
-        const cleanUrl = videoId ? "https://youtube.com" + videoId : rawUrl;
+        const cleanUrl = videoId ? "https://www.youtube.com/watch?v=" + videoId : rawUrl;
         const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
         const ext = type === "audio" ? "m4a" : "mp4";
 
@@ -152,7 +155,6 @@ app.get("/api/download/direct", async (req, res) => {
             format = "22/18/best[ext=mp4]/best";
         }
 
-        // Get direct CDN link using lightweight -g flag (uses almost 0 RAM)
         const directUrl = await runYtDlp([
             ...getCookieArgs(),
             "-g",
@@ -168,7 +170,6 @@ app.get("/api/download/direct", async (req, res) => {
             return res.status(500).send("Could not extract download link.");
         }
 
-        // Proxy stream with attachment header so browser saves immediately to Downloads
         const upstream = await fetch(streamUrl, {
             headers: {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -184,7 +185,6 @@ app.get("/api/download/direct", async (req, res) => {
         const len = upstream.headers.get("content-length");
         if (len) res.setHeader("Content-Length", len);
 
-        const { Readable } = require("stream");
         const stream = Readable.fromWeb(upstream.body);
         stream.pipe(res);
 
@@ -197,7 +197,6 @@ app.get("/api/download/direct", async (req, res) => {
     }
 });
 
-// Catch-all for any old cached /api/download/start requests
 app.post("/api/download/start", (req, res) => {
     res.status(400).json({
         success: false,
