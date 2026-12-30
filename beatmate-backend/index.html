@@ -1528,7 +1528,19 @@ downloadButton.addEventListener(
 
 </script>
 
-
+<script>
+// Clear the finished progress bar when another link is entered
+(function () {
+    function clearProgress() {
+        const text = progressStatus.textContent.trim();
+        if (text === "Download complete!" || text === "Download failed") {
+            progressContainer.classList.remove("show");
+        }
+    }
+    getButton.addEventListener("click", clearProgress);
+    document.getElementById("url").addEventListener("input", clearProgress);
+})();
+</script>
 </body>
 
 </html>
