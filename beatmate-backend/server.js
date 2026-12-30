@@ -282,6 +282,7 @@ app.post("/api/info", async (req, res) => {
             ...getCookieArgs(),
             "--dump-single-json",
             "--no-playlist",
+            "--no-check-formats",
             "--skip-download",
             "--no-warnings",
             "--no-check-certificates",
