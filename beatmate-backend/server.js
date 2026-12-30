@@ -70,6 +70,31 @@ function getCookieArgs() {
 }
 
 /* =====================================================
+   IN-MEMORY INFO CACHE (INSTANT REPEAT LOOKUPS)
+===================================================== */
+
+const infoCache = new Map();
+const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+
+function getCachedInfo(url) {
+    const entry = infoCache.get(url);
+    if (!entry) return null;
+    if (Date.now() - entry.timestamp > CACHE_TTL_MS) {
+        infoCache.delete(url);
+        return null;
+    }
+    return entry.data;
+}
+
+function setCachedInfo(url, data) {
+    if (infoCache.size > 100) {
+        const firstKey = infoCache.keys().next().value;
+        infoCache.delete(firstKey);
+    }
+    infoCache.set(url, { data, timestamp: Date.now() });
+}
+
+/* =====================================================
    MIDDLEWARE & LOGGER
 ===================================================== */
 
@@ -112,6 +137,22 @@ function isYouTubeUrl(value) {
         );
     } catch {
         return false;
+    }
+}
+
+function extractVideoId(value) {
+    try {
+        const url = new URL(value);
+        const host = url.hostname.toLowerCase().replace(/^www\./, "");
+        if (host === "youtu.be") {
+            return url.pathname.slice(1).split("/")[0] || null;
+        }
+        if (url.pathname.startsWith("/shorts/")) {
+            return url.pathname.split("/")[2] || null;
+        }
+        return url.searchParams.get("v") || null;
+    } catch {
+        return null;
     }
 }
 
@@ -256,38 +297,73 @@ app.get("/api/health", async (req, res) => {
 });
 
 /* =====================================================
-   FAST VIDEO INFO
+   ULTRA-FAST VIDEO INFO (OEMBED + FALLBACK)
 ===================================================== */
 
 app.post("/api/info", async (req, res) => {
     try {
-        const url = String(req.body.url || "").trim();
-        console.log("INFO REQUEST:", url);
+        const rawUrl = String(req.body.url || "").trim();
+        console.log("INFO REQUEST:", rawUrl);
 
-        if (!isYouTubeUrl(url)) {
+        if (!isYouTubeUrl(rawUrl)) {
             return res.status(400).json({
                 success: false,
                 error: "Please enter a valid YouTube URL."
             });
         }
 
-        if (!(await checkExecutable(YTDLP))) {
-            return res.status(503).json({
-                success: false,
-                error: "yt-dlp is not available on the server."
-            });
+        const videoId = extractVideoId(rawUrl);
+        const cleanUrl = videoId
+            ? "https://www.youtube.com/watch?v=" + videoId
+            : rawUrl;
+
+        const cached = getCachedInfo(cleanUrl);
+        if (cached) {
+            return res.json(cached);
         }
 
+        // 1. Try YouTube oEmbed first (responds in ~150ms without spawning Python/yt-dlp)
+        try {
+            const oembedUrl =
+                "https://www.youtube.com/oembed?url=" +
+                encodeURIComponent(cleanUrl) +
+                "&format=json";
+
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 3500);
+            const oembedRes = await fetch(oembedUrl, { signal: controller.signal });
+            clearTimeout(timeout);
+
+            if (oembedRes.ok) {
+                const oembedData = await oembedRes.json();
+                const payload = {
+                    success: true,
+                    id: videoId || "",
+                    title: oembedData.title || "YouTube Video",
+                    channel: oembedData.author_name || "YouTube",
+                    thumbnail: videoId
+                        ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg"
+                        : (oembedData.thumbnail_url || ""),
+                    duration: 0,
+                    url: cleanUrl
+                };
+                setCachedInfo(cleanUrl, payload);
+                return res.json(payload);
+            }
+        } catch (oembedErr) {
+            console.log("oEmbed fallback to yt-dlp:", oembedErr.message);
+        }
+
+        // 2. Fallback to fast yt-dlp metadata extraction (no mweb/Deno overhead)
         const output = await runYtDlp([
             ...getCookieArgs(),
             "--dump-single-json",
             "--no-playlist",
             "--no-check-formats",
-            "--extractor-args", "youtube:player_client=mweb,web",
             "--skip-download",
             "--no-warnings",
             "--no-check-certificates",
-            url
+            cleanUrl
         ]);
 
         if (!output.trim()) {
@@ -301,15 +377,18 @@ app.post("/api/info", async (req, res) => {
             throw new Error("Could not parse yt-dlp response.");
         }
 
-        return res.json({
+        const payload = {
             success: true,
-            id: info.id || "",
+            id: info.id || videoId || "",
             title: info.title || "YouTube Video",
             channel: info.uploader || info.channel || "YouTube",
             thumbnail: info.thumbnail || "",
             duration: info.duration || 0,
-            url: info.webpage_url || url
-        });
+            url: info.webpage_url || cleanUrl
+        };
+
+        setCachedInfo(cleanUrl, payload);
+        return res.json(payload);
     } catch (error) {
         console.error("INFO ERROR:", error.message);
         const message = error.message || "";
