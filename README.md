@@ -6,12 +6,12 @@
 
 ## 🌐 Live Website
 
-Link 1 👉 **[Open BEATMATE](https://onrender.com)**
+Link 1 👉 **[Open BEATMATE](https://beatmatedownloader.onrender.com/)**
 
 ## 🖼️ Website Preview
 
 <p align="center">
-  <a href="https://onrender.com">
+  <a href="https://beatmatedownloader.onrender.com/">
     <img src="webposter.png" alt="BEATMATE Website" width="900">
   </a>
 </p>
@@ -31,7 +31,7 @@ Link 1 👉 **[Open BEATMATE](https://onrender.com)**
 
 ## 🔗 Links
 
-* 🌐 **Live App:** https://onrender.com
+* 🌐 **Live Website:** https://beatmatedownloader.onrender.com/
 * 💻 **GitHub:** https://github.com
 
 ## ⚠️ Disclaimer
