@@ -53,7 +53,7 @@ function isYouTubeUrl(value) {
     try {
         const u = new URL(value);
         const h = u.hostname.toLowerCase().replace(/^www\./, "");
-        return h === "youtube.com" || h === "m.youtube.com" || h === "youtu.be";
+        return h === "youtube.com" || h === "https://youtube.com" || h === "youtu.be";
     } catch {
         return false;
     }
@@ -94,7 +94,7 @@ app.get("/api/test", (req, res) => {
 });
 
 /* =====================================================
-   1. ULTRA-FAST VIDEO INFO (ZERO RAM / ~150ms)
+   1. ULTRA-FAST VIDEO INFO (~150ms)
 ===================================================== */
 app.post("/api/info", async (req, res) => {
     try {
@@ -104,9 +104,9 @@ app.post("/api/info", async (req, res) => {
         }
 
         const videoId = extractVideoId(rawUrl);
-        const cleanUrl = videoId ? "https://www.youtube.com/watch?v=" + videoId : rawUrl;
+        const cleanUrl = videoId ? "https://youtube.com" + videoId : rawUrl;
 
-        const oembedUrl = "https://www.youtube.com/oembed?url=" + encodeURIComponent(cleanUrl) + "&format=json";
+        const oembedUrl = "https://youtube.com" + encodeURIComponent(cleanUrl) + "&format=json";
         const oembedRes = await fetch(oembedUrl);
 
         if (oembedRes.ok) {
@@ -116,7 +116,7 @@ app.post("/api/info", async (req, res) => {
                 id: videoId || "",
                 title: data.title || "YouTube Video",
                 channel: data.author_name || "YouTube",
-                thumbnail: videoId ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg" : (data.thumbnail_url || ""),
+                thumbnail: videoId ? "https://ytimg.com" + videoId + "/hqdefault.jpg" : (data.thumbnail_url || ""),
                 url: cleanUrl
             });
         }
@@ -128,7 +128,7 @@ app.post("/api/info", async (req, res) => {
 });
 
 /* =====================================================
-   2. INSTANT DOWNLOAD (STREAMS DIRECTLY TO DOWNLOADS)
+   2. IMMEDIATE HEADER-FLUSH DOWNLOAD TO CHROME DOWNLOADS
 ===================================================== */
 app.get("/api/download/direct", async (req, res) => {
     try {
@@ -142,9 +142,15 @@ app.get("/api/download/direct", async (req, res) => {
         }
 
         const videoId = extractVideoId(rawUrl);
-        const cleanUrl = videoId ? "https://www.youtube.com/watch?v=" + videoId : rawUrl;
+        const cleanUrl = videoId ? "https://youtube.com" + videoId : rawUrl;
         const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
         const ext = type === "audio" ? "m4a" : "mp4";
+
+        // Flush attachment headers immediately so Google Chrome opens the Downloads bar right away
+        res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
+        res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
+        res.setHeader("X-Accel-Buffering", "no");
+        res.flushHeaders();
 
         let format = "18/best[ext=mp4]/best";
         if (type === "audio") {
@@ -167,7 +173,7 @@ app.get("/api/download/direct", async (req, res) => {
 
         const streamUrl = directUrl.split("\n")[0].trim();
         if (!streamUrl) {
-            return res.status(500).send("Could not extract download link.");
+            return res.end();
         }
 
         const upstream = await fetch(streamUrl, {
@@ -177,13 +183,8 @@ app.get("/api/download/direct", async (req, res) => {
         });
 
         if (!upstream.ok || !upstream.body) {
-            return res.redirect(streamUrl);
+            return res.end();
         }
-
-        res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
-        res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
-        const len = upstream.headers.get("content-length");
-        if (len) res.setHeader("Content-Length", len);
 
         const stream = Readable.fromWeb(upstream.body);
         stream.pipe(res);
@@ -193,6 +194,8 @@ app.get("/api/download/direct", async (req, res) => {
         console.error("DOWNLOAD ERROR:", err.message);
         if (!res.headersSent) {
             res.status(500).send("Download failed: " + err.message);
+        } else {
+            res.end();
         }
     }
 });
