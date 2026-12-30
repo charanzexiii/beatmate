@@ -49,7 +49,7 @@ header {
 main {
     width: 90%;
     max-width: 900px;
-    margin: 70px auto;
+    margin: 50px auto;
     text-align: center;
 }
 
@@ -64,8 +64,8 @@ main {
 }
 
 h1 {
-    font-size: clamp(42px, 8vw, 70px);
-    line-height: 1;
+    font-size: clamp(38px, 8vw, 68px);
+    line-height: 1.05;
     margin-bottom: 20px;
 }
 
@@ -80,7 +80,7 @@ h1 {
     color: #9da6bb;
     max-width: 650px;
     margin: 0 auto 35px;
-    line-height: 1.7;
+    line-height: 1.6;
 }
 
 .card {
@@ -97,7 +97,7 @@ h1 {
     gap: 10px;
 }
 
-input, select {
+input {
     width: 100%;
     padding: 15px;
     border: 1px solid rgba(255,255,255,.1);
@@ -105,20 +105,22 @@ input, select {
     background: #080d1a;
     color: white;
     outline: none;
+    font-size: 15px;
 }
 
-input:focus, select:focus {
+input:focus {
     border-color: #7c5cff;
 }
 
 button {
     border: none;
-    padding: 15px 22px;
+    padding: 14px 22px;
     border-radius: 12px;
     background: linear-gradient(135deg, #7c5cff, #4e83ff);
     color: white;
     font-weight: bold;
     cursor: pointer;
+    font-size: 15px;
 }
 
 button:hover {
@@ -128,42 +130,6 @@ button:hover {
 button:disabled {
     opacity: .5;
     cursor: not-allowed;
-}
-
-.options {
-    display: grid;
-    grid-template-columns: 1fr 1fr auto;
-    gap: 10px;
-    margin-top: 10px;
-}
-
-.video {
-    display: none;
-    margin-top: 20px;
-    padding-top: 20px;
-    border-top: 1px solid rgba(255,255,255,.1);
-    text-align: left;
-    grid-template-columns: 220px 1fr;
-    gap: 20px;
-}
-
-.video.show {
-    display: grid;
-}
-
-.video img {
-    width: 100%;
-    border-radius: 12px;
-}
-
-.video h2 {
-    margin-bottom: 10px;
-    font-size: 20px;
-}
-
-.video p {
-    color: #9da6bb;
-    line-height: 1.5;
 }
 
 .error {
@@ -187,51 +153,132 @@ button:disabled {
     padding: 12px;
     border-radius: 10px;
     color: #4ade80;
-    background: rgba(74,222,128,.1);
-    text-align: left;
+    background: rgba(74,222,128,.12);
+    text-align: center;
+    font-weight: bold;
 }
 
 .notice.show {
     display: block;
 }
 
-.features {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 15px;
-    margin-top: 60px;
+.result-area {
+    display: none;
+    margin-top: 25px;
+    padding-top: 25px;
+    border-top: 1px solid rgba(255,255,255,.1);
 }
 
-.feature {
-    padding: 20px;
-    border: 1px solid rgba(255,255,255,.08);
-    border-radius: 15px;
-    background: rgba(255,255,255,.03);
+.result-area.show {
+    display: block;
 }
 
-.feature h3 {
-    margin: 10px 0;
+.video-preview {
+    max-width: 480px;
+    margin: 0 auto 25px;
 }
 
-.feature p {
-    color: #8e98ae;
+.video-preview img {
+    width: 100%;
+    border-radius: 14px;
+    margin-bottom: 14px;
+}
+
+.video-preview h2 {
+    font-size: 20px;
+    margin-bottom: 6px;
+}
+
+.video-preview p {
+    color: #9da6bb;
+    font-size: 15px;
+}
+
+.format-box {
+    max-width: 520px;
+    margin: 0 auto;
+    background: #ffffff;
+    color: #111827;
+    border-radius: 12px;
+    overflow: hidden;
+    text-align: left;
+}
+
+.tabs {
+    display: flex;
+    background: #f3f4f6;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.tab-btn {
+    flex: 1;
+    background: transparent;
+    color: #4b5563;
+    border-radius: 0;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.tab-btn.active {
+    background: #ffffff;
+    color: #dc2626;
+    border-bottom: 3px solid #dc2626;
+}
+
+.format-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.format-table th {
+    padding: 14px 18px;
+    font-size: 15px;
+    color: #111827;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.format-table td {
+    padding: 14px 18px;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.format-table tr:last-child td {
+    border-bottom: none;
+}
+
+.dl-action-btn {
+    display: inline-block;
+    background: #2e7d32;
+    color: #ffffff;
+    padding: 10px 20px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: bold;
     font-size: 14px;
-    line-height: 1.6;
+    cursor: pointer;
+}
+
+.dl-action-btn:hover {
+    background: #1b5e20;
+}
+
+.tab-panel {
+    display: none;
+}
+
+.tab-panel.active {
+    display: block;
 }
 
 @media(max-width:700px) {
     main {
-        margin-top: 40px;
+        margin-top: 30px;
     }
-    .url-row, .options, .video, .features {
+    .url-row {
         grid-template-columns: 1fr;
-    }
-    .video {
-        text-align: center;
-    }
-    .video img {
-        max-width: 300px;
-        margin: auto;
     }
     .logo {
         font-size: 24px;
@@ -253,7 +300,7 @@ button:disabled {
 
 <main>
     <div class="badge">
-        FAST • INSTANT BROWSER DOWNLOAD
+        FAST • INSTANT DIRECT DOWNLOAD
     </div>
 
     <h1>
@@ -263,7 +310,7 @@ button:disabled {
     </h1>
 
     <p class="subtitle">
-        Paste a YouTube URL, choose video or audio, select your quality, and download directly to your Downloads folder.
+        Paste a YouTube URL, choose Audio or Video, and click Download to save immediately to your Downloads folder.
     </p>
 
     <div class="card">
@@ -272,50 +319,78 @@ button:disabled {
                 <input id="url" type="url" placeholder="Paste YouTube URL here..." required>
                 <button id="getButton" type="submit">Get Video</button>
             </div>
-
-            <div class="options">
-                <select id="type">
-                    <option value="video">Video — MP4</option>
-                    <option value="audio">Audio — M4A (Fast)</option>
-                </select>
-
-                <select id="quality">
-                    <option value="720">720p HD</option>
-                    <option value="360">360p (Fastest)</option>
-                    <option value="1080">1080p Full HD</option>
-                    <option value="480">480p</option>
-                </select>
-
-                <button id="downloadButton" type="button" disabled>
-                    Download
-                </button>
-            </div>
         </form>
 
         <div id="error" class="error"></div>
         <div id="notice" class="notice"></div>
 
-        <div id="video" class="video">
-            <img id="thumbnail" alt="Thumbnail">
-            <div>
+        <div id="resultArea" class="result-area">
+            <div class="video-preview">
+                <img id="thumbnail" alt="Thumbnail">
                 <h2 id="title"></h2>
                 <p id="channel"></p>
             </div>
-        </div>
-    </div>
 
-    <div class="features">
-        <div class="feature">
-            <h3>⚡ Instant</h3>
-            <p>Starts downloading directly into your browser Downloads immediately.</p>
-        </div>
-        <div class="feature">
-            <h3>🎵 Audio</h3>
-            <p>Download crisp M4A audio directly without delay.</p>
-        </div>
-        <div class="feature">
-            <h3>🎬 Video</h3>
-            <p>Download MP4 videos across multiple resolutions.</p>
+            <div class="format-box">
+                <div class="tabs">
+                    <button type="button" class="tab-btn active" data-tab="audioTab">Audio</button>
+                    <button type="button" class="tab-btn" data-tab="videoTab">Video</button>
+                </div>
+
+                <div id="audioTab" class="tab-panel active">
+                    <table class="format-table">
+                        <thead>
+                            <tr>
+                                <th>File type</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>M4A Audio — High Quality</td>
+                                <td><a class="dl-action-btn" data-type="audio" data-quality="best">Download</a></td>
+                            </tr>
+                            <tr>
+                                <td>MP3 — 320kbps</td>
+                                <td><a class="dl-action-btn" data-type="audio" data-quality="320">Download</a></td>
+                            </tr>
+                            <tr>
+                                <td>MP3 — 128kbps</td>
+                                <td><a class="dl-action-btn" data-type="audio" data-quality="128">Download</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="videoTab" class="tab-panel">
+                    <table class="format-table">
+                        <thead>
+                            <tr>
+                                <th>File type</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>MP4 — 720p HD (Instant)</td>
+                                <td><a class="dl-action-btn" data-type="video" data-quality="720">Download</a></td>
+                            </tr>
+                            <tr>
+                                <td>MP4 — 360p (Fastest)</td>
+                                <td><a class="dl-action-btn" data-type="video" data-quality="360">Download</a></td>
+                            </tr>
+                            <tr>
+                                <td>MP4 — 1080p Full HD</td>
+                                <td><a class="dl-action-btn" data-type="video" data-quality="1080">Download</a></td>
+                            </tr>
+                            <tr>
+                                <td>MP4 — 480p</td>
+                                <td><a class="dl-action-btn" data-type="video" data-quality="480">Download</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 </main>
@@ -325,14 +400,11 @@ const API_BASE = window.location.origin;
 
 const form = document.getElementById("form");
 const urlInput = document.getElementById("url");
-const typeInput = document.getElementById("type");
-const qualityInput = document.getElementById("quality");
 const getButton = document.getElementById("getButton");
-const downloadButton = document.getElementById("downloadButton");
 const status = document.getElementById("status");
 const errorBox = document.getElementById("error");
 const noticeBox = document.getElementById("notice");
-const videoBox = document.getElementById("video");
+const resultArea = document.getElementById("resultArea");
 const thumbnail = document.getElementById("thumbnail");
 const title = document.getElementById("title");
 const channel = document.getElementById("channel");
@@ -363,14 +435,10 @@ async function checkServer() {
     try {
         const response = await fetch(API_BASE + "/api/test", { cache: "no-store" });
         const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error("Backend is not responding.");
-        }
-
+        if (!response.ok || !data.success) throw new Error("Offline");
         status.textContent = "● Server Online";
         status.style.color = "#4ade80";
-    } catch (error) {
+    } catch {
         status.textContent = "● Server Offline";
         status.style.color = "#ff6b81";
     }
@@ -378,12 +446,20 @@ async function checkServer() {
 
 checkServer();
 
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+});
+
 form.addEventListener("submit", async function(event) {
     event.preventDefault();
     hideError();
     hideNotice();
-    videoBox.classList.remove("show");
-    downloadButton.disabled = true;
+    resultArea.classList.remove("show");
     videoData = null;
 
     const url = urlInput.value.trim();
@@ -411,8 +487,17 @@ form.addEventListener("submit", async function(event) {
         thumbnail.src = data.thumbnail;
         title.textContent = data.title;
         channel.textContent = data.channel || "YouTube";
-        videoBox.classList.add("show");
-        downloadButton.disabled = false;
+        resultArea.classList.add("show");
+
+        document.querySelectorAll(".dl-action-btn").forEach((link) => {
+            const params = new URLSearchParams({
+                url: videoData.url,
+                type: link.dataset.type,
+                quality: link.dataset.quality,
+                title: videoData.title || "beatmate-media"
+            });
+            link.href = API_BASE + "/api/download/direct?" + params.toString();
+        });
     } catch (error) {
         showError(error.message);
     } finally {
@@ -421,34 +506,16 @@ form.addEventListener("submit", async function(event) {
     }
 });
 
-typeInput.addEventListener("change", function() {
-    qualityInput.disabled = (typeInput.value === "audio");
-});
-
-downloadButton.addEventListener("click", function() {
-    if (!videoData) {
-        showError("Get the video information first.");
-        return;
-    }
-
-    hideError();
-
-    const params = new URLSearchParams({
-        url: videoData.url,
-        type: typeInput.value,
-        quality: qualityInput.value,
-        title: videoData.title || "beatmate-media"
+document.querySelectorAll(".dl-action-btn").forEach((link) => {
+    link.addEventListener("click", function(e) {
+        if (!videoData) {
+            e.preventDefault();
+            showError("Get the video information first.");
+            return;
+        }
+        hideError();
+        showNotice("Downloading directly to your Downloads folder...");
     });
-
-    showNotice("Downloading directly to your Downloads folder...");
-
-    // Create a hidden anchor click to force immediate browser download dialog/manager
-    const link = document.createElement("a");
-    link.href = API_BASE + "/api/download/direct?" + params.toString();
-    link.setAttribute("download", "");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
 });
 
 urlInput.addEventListener("input", hideNotice);
