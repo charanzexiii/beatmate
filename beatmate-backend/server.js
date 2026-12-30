@@ -1,8 +1,6 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
-const os = require("os");
-const { randomUUID } = require("crypto");
 const { spawn } = require("child_process");
 
 const app = express();
@@ -124,104 +122,84 @@ app.post("/api/info", async (req, res) => {
 });
 
 /* =====================================================
-   2. DOWNLOAD JOBS (start -> status -> file)
+   2. INSTANT STREAMING DOWNLOAD
 ===================================================== */
-const jobs = new Map();
-const FFMPEG = path.join(ROOT, "bin", IS_WINDOWS ? "ffmpeg.exe" : "ffmpeg");
+const LOCAL_FFMPEG = path.join(ROOT, "bin", IS_WINDOWS ? "ffmpeg.exe" : "ffmpeg");
+const FFMPEG = fs.existsSync(LOCAL_FFMPEG) ? LOCAL_FFMPEG : "ffmpeg";
 
-function removeJob(id) {
-    const job = jobs.get(id);
-    if (!job) return;
-    jobs.delete(id);
-    fs.rm(job.dir, { recursive: true, force: true }, () => {});
-}
+app.get("/api/download/direct", (req, res) => {
+    const rawUrl = String(req.query.url || "").trim();
+    const type = req.query.type === "audio" ? "audio" : "video";
+    const quality = String(req.query.quality || "");
 
-app.post("/api/download/start", (req, res) => {
-    const rawUrl = String(req.body.url || "").trim();
-    const type = req.body.type === "audio" ? "audio" : "video";
-    const quality = String(req.body.quality || "");
+    if (!isYouTubeUrl(rawUrl)) return res.status(400).send("Invalid YouTube URL.");
 
-    if (!isYouTubeUrl(rawUrl)) {
-        return res.status(400).json({ success: false, error: "Invalid YouTube URL." });
-    }
+    const title = String(req.query.title || "").replace(/[\\/:*?"<>|\r\n]/g, "").trim().slice(0, 120) || "beatmate-media";
 
-    const id = randomUUID();
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beatmate-"));
-    const job = { dir, progress: 0, status: "Starting...", speed: "", finished: false, error: null, file: null };
-    jobs.set(id, job);
+    // Send headers now so the browser lists the download immediately
+    res.attachment(title + (type === "audio" ? ".mp3" : ".mp4"));
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
 
-    const args = [...getCookieArgs(), "--no-playlist", "--newline", "--progress", "--windows-filenames",
-        "-o", path.join(dir, "%(title).150B.%(ext)s")];
-    if (fs.existsSync(FFMPEG)) args.push("--ffmpeg-location", FFMPEG);
+    const args = [...getCookieArgs(), "--no-playlist", "--no-warnings", "-o", "-"];
+    if (FFMPEG === LOCAL_FFMPEG) args.push("--ffmpeg-location", FFMPEG);
 
     if (type === "audio") {
-        const bitrate = ["320", "256", "128"].includes(quality) ? quality : "192";
-        args.push("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", bitrate + "K");
+        args.push("-f", "bestaudio/best");
     } else {
         const height = ["1080", "720", "480", "360"].includes(quality) ? quality : "720";
-        // Prefer H.264 + AAC so the MP4 plays everywhere
-        args.push("-f", "bv*+ba/b", "-S", "res:" + height + ",vcodec:h264,acodec:m4a", "--merge-output-format", "mp4");
+        args.push("-f", "bv*+ba/b", "-S", "res:" + height + ",vcodec:h264,acodec:m4a",
+            "--downloader", "ffmpeg",
+            "--downloader-args", "ffmpeg_o:-c copy -f mp4 -movflags frag_keyframe+empty_moov+default_base_moof");
     }
     args.push(buildWatchUrl(extractVideoId(rawUrl), rawUrl));
 
-    let lastError = "";
-    const fail = (message) => {
-        job.error = message;
-        job.status = "Failed";
-        job.finished = true;
-        setTimeout(() => removeJob(id), 10 * 60 * 1000).unref();
+    // Own process group on Linux, so cancelling also stops yt-dlp's FFmpeg child
+    const options = { windowsHide: true, detached: !IS_WINDOWS };
+    const children = [spawn(YTDLP, args, options)];
+
+    if (type === "audio") {
+        const bitrate = ["320", "256", "128"].includes(quality) ? quality : "192";
+        const ffmpeg = spawn(FFMPEG, ["-loglevel", "error", "-i", "pipe:0", "-vn",
+            "-b:a", bitrate + "k", "-f", "mp3", "pipe:1"], options);
+        children[0].stdout.pipe(ffmpeg.stdin);
+        ffmpeg.stdin.on("error", () => {});
+        children.push(ffmpeg);
+    }
+
+    children[children.length - 1].stdout.pipe(res, { end: false });
+
+    const stop = () => children.forEach((child) => {
+        try {
+            if (IS_WINDOWS) child.kill("SIGKILL");
+            else process.kill(-child.pid, "SIGKILL");
+        } catch {}
+    });
+
+    let running = children.length;
+    let failed = false;
+    // Abort the connection on failure so Chrome shows "Failed", not a broken file
+    const fail = () => {
+        failed = true;
+        stop();
+        res.destroy();
     };
 
-    const child = spawn(YTDLP, args, { windowsHide: true });
-
-    child.stdout.on("data", (data) => {
-        const text = data.toString();
-        const percent = [...text.matchAll(/(\d+(?:\.\d+)?)%/g)].pop();
-        if (percent) {
-            job.progress = Math.min(99, Math.round(Number(percent[1])));
-            job.status = "Downloading...";
-        }
-        const speed = text.match(/\bat\s+(\S+\/s)/);
-        if (speed) job.speed = speed[1];
-        if (/\[(Merger|ExtractAudio)\]/.test(text)) {
-            job.status = "Converting...";
-            job.speed = "";
-        }
+    children.forEach((child) => {
+        child.stderr.on("data", (data) => console.error("[DOWNLOAD]", data.toString().trim()));
+        child.on("error", (err) => {
+            console.error("SPAWN ERROR:", err.message);
+            fail();
+        });
+        child.on("close", (code) => {
+            if (code !== 0) return fail();
+            if (--running === 0 && !failed) res.end();
+        });
     });
 
-    child.stderr.on("data", (data) => {
-        const text = data.toString();
-        console.error("[YT-DLP]", text.trim());
-        const line = text.split("\n").find((l) => l.startsWith("ERROR:"));
-        if (line) lastError = line.trim();
+    res.on("close", () => {
+        if (!res.writableFinished) stop();
     });
-
-    child.on("error", (err) => fail("Could not run yt-dlp: " + err.message));
-
-    child.on("close", (code) => {
-        if (job.finished) return;
-        if (code !== 0) return fail(lastError || "yt-dlp download failed.");
-        const wanted = type === "audio" ? ".mp3" : ".mp4";
-        const file = fs.readdirSync(dir).find((f) => f.endsWith(wanted));
-        if (!file) return fail("Converted file not found. Check that FFmpeg is installed.");
-        Object.assign(job, { file, progress: 100, status: "Completed", finished: true });
-        setTimeout(() => removeJob(id), 30 * 60 * 1000).unref();
-    });
-
-    res.json({ success: true, jobId: id });
-});
-
-app.get("/api/download/status/:jobId", (req, res) => {
-    const job = jobs.get(req.params.jobId);
-    if (!job) return res.status(404).json({ success: false, error: "Download job not found." });
-    const { progress, status, speed, finished, error } = job;
-    res.json({ success: true, progress, status, speed, finished, error });
-});
-
-app.get("/api/download/file/:jobId", (req, res) => {
-    const job = jobs.get(req.params.jobId);
-    if (!job || !job.file) return res.status(404).send("File not available.");
-    res.download(path.join(job.dir, job.file), job.file, () => removeJob(req.params.jobId));
 });
 
 app.listen(PORT, "0.0.0.0", () => {
