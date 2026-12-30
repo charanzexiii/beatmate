@@ -1,4 +1,4 @@
-﻿const express = require("express");
+const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
@@ -866,7 +866,7 @@ app.post(
                     "mp3",
 
                     "--audio-quality",
-                    "192K"
+                    ["320", "256", "128"].includes(quality) ? quality + "K" : "192K"
 
                 );
 
@@ -877,6 +877,9 @@ app.post(
                 ------------------------- */
 
                 args.push(
+
+                    "-S",
+                    "res,vcodec:h264,acodec:m4a",
 
                     "--merge-output-format",
                     "mp4"
