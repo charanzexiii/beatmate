@@ -73,7 +73,7 @@ function extractVideoId(value) {
 
 function buildWatchUrl(videoId, fallbackUrl) {
     if (!videoId) return fallbackUrl;
-    const u = new URL("https://" + "https://youtube.com" + "/watch");
+    const u = new URL("/watch", "https://youtube.com");
     u.searchParams.set("v", videoId);
     return u.toString();
 }
@@ -113,7 +113,7 @@ app.post("/api/info", async (req, res) => {
         const videoId = extractVideoId(rawUrl);
         const cleanUrl = buildWatchUrl(videoId, rawUrl);
 
-        const oembed = new URL("https://" + "https://youtube.com" + "/oembed");
+        const oembed = new URL("/oembed", "https://youtube.com");
         oembed.searchParams.set("url", cleanUrl);
         oembed.searchParams.set("format", "json");
 
@@ -122,7 +122,7 @@ app.post("/api/info", async (req, res) => {
         if (oembedRes.ok) {
             const data = await oembedRes.json();
             const thumb = videoId
-                ? "https://" + "https://ytimg.com" + "/vi/" + videoId + "/hqdefault.jpg"
+                ? new URL("/vi/" + videoId + "/hqdefault.jpg", "https://ytimg.com").toString()
                 : (data.thumbnail_url || "");
             return res.json({
                 success: true,
