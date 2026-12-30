@@ -2,7 +2,6 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
-const { Readable } = require("stream");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -73,24 +72,9 @@ function extractVideoId(value) {
 
 function buildWatchUrl(videoId, fallbackUrl) {
     if (!videoId) return fallbackUrl;
-    const u = new URL("/watch", "https://youtube.com");
+    const u = new URL("/watch", "https://www.youtube.com");
     u.searchParams.set("v", videoId);
     return u.toString();
-}
-
-function runYtDlp(args) {
-    return new Promise((resolve, reject) => {
-        const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
-        let stdout = "";
-        let stderr = "";
-        child.stdout.on("data", (d) => (stdout += d.toString()));
-        child.stderr.on("data", (d) => (stderr += d.toString()));
-        child.on("error", reject);
-        child.on("close", (code) => {
-            if (code === 0) return resolve(stdout.trim());
-            reject(new Error(stderr.trim() || "yt-dlp failed with code " + code));
-        });
-    });
 }
 
 app.get("/api/test", (req, res) => {
@@ -113,7 +97,7 @@ app.post("/api/info", async (req, res) => {
         const videoId = extractVideoId(rawUrl);
         const cleanUrl = buildWatchUrl(videoId, rawUrl);
 
-        const oembed = new URL("/oembed", "https://youtube.com");
+        const oembed = new URL("/oembed", "https://www.youtube.com");
         oembed.searchParams.set("url", cleanUrl);
         oembed.searchParams.set("format", "json");
 
@@ -138,9 +122,9 @@ app.post("/api/info", async (req, res) => {
 });
 
 /* =====================================================
-   2. IMMEDIATE HEADER-FLUSH DOWNLOAD TO CHROME DOWNLOADS
+   2. FAST DIRECT PIPE DOWNLOAD TO CHROME DOWNLOADS
 ===================================================== */
-app.get("/api/download/direct", async (req, res) => {
+app.get("/api/download/direct", (req, res) => {
     try {
         const rawUrl = String(req.query.url || "").trim();
         const type = String(req.query.type || "video");
@@ -170,40 +154,43 @@ app.get("/api/download/direct", async (req, res) => {
             format = "22/18/best[ext=mp4]/best";
         }
 
-        const directUrl = await runYtDlp([
+        const args = [
             ...getCookieArgs(),
-            "-g",
             "--no-playlist",
+            "--no-check-formats",
             "--no-warnings",
             "--no-check-certificates",
+            "--buffer-size", "64K",
             "-f", format,
+            "-o", "-",
             cleanUrl
-        ]);
+        ];
 
-        const streamUrl = directUrl.split("\n")[0].trim();
-        if (!streamUrl) {
-            return res.end();
-        }
+        const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
 
-        const upstream = await fetch(streamUrl, {
-            headers: {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        child.stdout.pipe(res);
+
+        child.stderr.on("data", (data) => {
+            console.error("[YT-DLP STREAM]", data.toString().trim());
+        });
+
+        req.on("close", () => {
+            if (!child.killed) {
+                child.kill("SIGKILL");
             }
         });
 
-        if (!upstream.ok || !upstream.body) {
-            return res.end();
-        }
-
-        const stream = Readable.fromWeb(upstream.body);
-        stream.pipe(res);
-
-        req.on("close", () => stream.destroy());
+        child.on("close", (code) => {
+            if (code !== 0) {
+                console.error("yt-dlp stream exited with code:", code);
+            }
+            if (!res.writableEnded) {
+                res.end();
+            }
+        });
     } catch (err) {
         console.error("DOWNLOAD ERROR:", err.message);
-        if (!res.headersSent) {
-            res.status(500).send("Download failed: " + err.message);
-        } else {
+        if (!res.writableEnded) {
             res.end();
         }
     }
