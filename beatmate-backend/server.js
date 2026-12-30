@@ -119,7 +119,15 @@ app.use((req, res, next) => {
 });
 
 if (fs.existsSync(PUBLIC_DIR)) {
-    app.use(express.static(PUBLIC_DIR));
+    app.use(express.static(PUBLIC_DIR, {
+        setHeaders: (res, filePath) => {
+            if (filePath.endsWith(".html")) {
+                res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+                res.setHeader("Pragma", "no-cache");
+                res.setHeader("Expires", "0");
+            }
+        }
+    }));
 }
 
 /* =====================================================
@@ -406,9 +414,7 @@ app.post("/api/info", async (req, res) => {
 });
 
 /* =====================================================
-   IMMEDIATE STREAMING DOWNLOAD (ALL QUALITIES)
-   Uses ffmpeg pipe for 1080p/480p and direct pipe for 720p/360p/audio
-   so Chrome's Downloads manager opens IMMEDIATELY on click.
+   IMMEDIATE STREAMING DOWNLOAD (SINGLE-FILE STREAMS ONLY)
 ===================================================== */
 
 app.get("/api/download/direct", async (req, res) => {
@@ -425,28 +431,13 @@ app.get("/api/download/direct", async (req, res) => {
         const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
         const ext = type === "audio" ? "m4a" : "mp4";
 
-        res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
-        res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
-        res.setHeader("Cache-Control", "no-store");
-
-        // Flush headers immediately so browser starts the download bar right away
-        if (typeof res.flushHeaders === "function") {
-            res.flushHeaders();
-        }
-
         let format = "18/best[ext=mp4]/best";
-        const needsMux = (type === "video" && (quality === "1080" || quality === "480"));
-
         if (type === "audio") {
             format = "bestaudio[ext=m4a]/bestaudio/best";
         } else if (quality === "360") {
-            format = "18/best[height<=360][ext=mp4]/best";
-        } else if (quality === "720") {
-            format = "22/18/best[height<=720][ext=mp4]/best";
-        } else if (quality === "480") {
-            format = "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/18/best";
-        } else if (quality === "1080") {
-            format = "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/22/18/best";
+            format = "18/best[height<=360][ext=mp4]/best[ext=mp4]/best";
+        } else {
+            format = "22/18/best[ext=mp4]/best";
         }
 
         const args = [
@@ -455,28 +446,38 @@ app.get("/api/download/direct", async (req, res) => {
             "--no-warnings",
             "--no-check-certificates",
             "--no-part",
-            "--concurrent-fragments", "1",
-            "--buffer-size", "16K",
             "-f", format,
-            "-o", "-"
+            "-o", "-",
+            url
         ];
-
-        if (needsMux) {
-            args.push(
-                "--ffmpeg-location", FFMPEG,
-                "--merge-output-format", "mp4",
-                "--postprocessor-args", "ffmpeg:-movflags frag_keyframe+empty_moov -threads 1"
-            );
-        }
-
-        args.push(url);
 
         const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
 
-        child.stdout.pipe(res);
+        let headersSent = false;
+        let stderrOutput = "";
+
+        child.stdout.on("data", (chunk) => {
+            if (!headersSent) {
+                headersSent = true;
+                res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
+                res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
+                res.setHeader("Cache-Control", "no-store");
+            }
+            res.write(chunk);
+        });
 
         child.stderr.on("data", (data) => {
-            console.log("[DIRECT STREAM]", data.toString().trim());
+            const msg = data.toString().trim();
+            stderrOutput += msg + "\n";
+            console.log("[DIRECT STREAM]", msg);
+        });
+
+        child.on("close", (code) => {
+            if (!headersSent) {
+                console.error("DIRECT STREAM FAILED BEFORE DATA:", stderrOutput);
+                return res.status(500).send("Download failed: " + (stderrOutput.trim() || "YouTube blocked stream or cookies expired."));
+            }
+            res.end();
         });
 
         req.on("close", () => {
@@ -487,8 +488,8 @@ app.get("/api/download/direct", async (req, res) => {
 
         child.on("error", (err) => {
             console.error("DIRECT STREAM ERROR:", err.message);
-            if (!res.headersSent) {
-                res.status(500).send("Stream failed.");
+            if (!headersSent) {
+                res.status(500).send("Stream failed: " + err.message);
             } else {
                 res.end();
             }
@@ -498,6 +499,192 @@ app.get("/api/download/direct", async (req, res) => {
             res.status(500).send(error.message);
         }
     }
+});
+
+/* =====================================================
+   BACKGROUND DOWNLOAD JOBS (FOR 1080P / 480P / MP3)
+===================================================== */
+
+const jobs = {};
+
+function createJobId() {
+    return Date.now() + "-" + Math.random().toString(36).substring(2, 10);
+}
+
+app.post("/api/download/start", async (req, res) => {
+    try {
+        const url = String(req.body.url || "").trim();
+        const type = String(req.body.type || "video");
+        const quality = String(req.body.quality || "best");
+
+        console.log("DOWNLOAD REQUEST:", url, "TYPE:", type, "QUALITY:", quality);
+
+        if (!isYouTubeUrl(url)) {
+            return res.status(400).json({ success: false, error: "Invalid YouTube URL." });
+        }
+
+        if (type !== "video" && type !== "audio") {
+            return res.status(400).json({ success: false, error: "Invalid download type." });
+        }
+
+        if (!(await checkExecutable(YTDLP))) {
+            return res.status(503).json({ success: false, error: "yt-dlp is not available on the server." });
+        }
+
+        if (!(await checkExecutable(FFMPEG))) {
+            return res.status(503).json({ success: false, error: "FFmpeg is not available on the server." });
+        }
+
+        const jobId = createJobId();
+        const output = path.join(DOWNLOAD_DIR, jobId + "-%(title)s.%(ext)s");
+
+        let format = "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best";
+        if (type === "audio") {
+            format = "bestaudio/best";
+        } else if (["1080", "720", "480", "360"].includes(quality)) {
+            format = "bestvideo[height<=" + quality + "][ext=mp4]+bestaudio[ext=m4a]/best[height<=" + quality + "]";
+        }
+
+        const args = [
+            ...getCookieArgs(),
+            "--no-playlist",
+            "--newline",
+            "--progress",
+            "--no-warnings",
+            "--no-check-certificates",
+            "--concurrent-fragments", "1",
+            "--buffer-size", "16K",
+            "--ffmpeg-location", FFMPEG,
+            "--postprocessor-args", "ffmpeg:-threads 1",
+            "-f", format,
+            "-o", output
+        ];
+
+        if (type === "audio") {
+            const bitrate = ["320", "256", "128"].includes(quality) ? quality + "K" : "192K";
+            args.push("-x", "--audio-format", "mp3", "--audio-quality", bitrate);
+        } else {
+            args.push("--merge-output-format", "mp4");
+        }
+
+        args.push(url);
+
+        jobs[jobId] = {
+            progress: 0,
+            status: "Starting...",
+            speed: "",
+            finished: false,
+            file: null,
+            error: null
+        };
+
+        const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
+        let stderrLog = "";
+
+        child.stdout.on("data", (data) => updateProgress(jobId, data.toString()));
+        child.stderr.on("data", (data) => {
+            const str = data.toString();
+            stderrLog += str;
+            updateProgress(jobId, str);
+        });
+
+        child.on("error", (err) => {
+            if (!jobs[jobId]) return;
+            jobs[jobId].error = err.message;
+            jobs[jobId].status = "Failed";
+            jobs[jobId].finished = true;
+        });
+
+        child.on("close", (code) => {
+            const job = jobs[jobId];
+            if (!job) return;
+
+            if (code !== 0) {
+                console.error("YT-DLP JOB FAILED:", stderrLog);
+                job.error = stderrLog.includes("Sign in to confirm")
+                    ? "YouTube cookies expired. Please update YT_COOKIES_BASE64 on Render."
+                    : "yt-dlp failed (code " + code + "). Try 720p or Audio M4A.";
+                job.status = "Failed";
+                job.finished = true;
+                return;
+            }
+
+            try {
+                const files = fs.readdirSync(DOWNLOAD_DIR);
+                const fileName = files.find((f) => f.startsWith(jobId + "-"));
+
+                if (!fileName) {
+                    job.error = "Downloaded file was not found.";
+                    job.status = "Failed";
+                    job.finished = true;
+                    return;
+                }
+
+                job.progress = 100;
+                job.status = "Completed";
+                job.file = fileName;
+                job.finished = true;
+            } catch (err) {
+                job.error = err.message;
+                job.status = "Failed";
+                job.finished = true;
+            }
+        });
+
+        return res.json({ success: true, jobId: jobId });
+    } catch (error) {
+        return res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+function updateProgress(jobId, text) {
+    const job = jobs[jobId];
+    if (!job) return;
+
+    const percentMatch = text.match(/(\d+(?:\.\d+)?)%/);
+    if (percentMatch) {
+        job.progress = Math.min(99, Math.max(0, Math.round(parseFloat(percentMatch[1]))));
+        job.status = "Downloading...";
+    }
+
+    const speedMatch = text.match(/\bat\s+([^\s]+)/i);
+    if (speedMatch) {
+        job.speed = speedMatch[1];
+    }
+
+    if (text.toLowerCase().includes("merging")) {
+        job.status = "Merging video and audio...";
+    }
+}
+
+app.get("/api/download/status/:jobId", (req, res) => {
+    const job = jobs[req.params.jobId];
+    if (!job) {
+        return res.status(404).json({ success: false, error: "Job not found." });
+    }
+    return res.json({ success: true, ...job });
+});
+
+app.get("/api/download/file/:jobId", (req, res) => {
+    const job = jobs[req.params.jobId];
+    if (!job || !job.finished || !job.file) {
+        return res.status(404).json({ success: false, error: "File not ready or expired." });
+    }
+
+    const filePath = path.join(DOWNLOAD_DIR, job.file);
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ success: false, error: "File no longer exists on server." });
+    }
+
+    const cleanName = job.file.replace(req.params.jobId + "-", "");
+    res.download(filePath, cleanName, (err) => {
+        if (!err) {
+            setTimeout(() => {
+                fs.unlink(filePath, () => {});
+                delete jobs[req.params.jobId];
+            }, 60 * 1000);
+        }
+    });
 });
 
 /* =====================================================
