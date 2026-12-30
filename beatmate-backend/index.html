@@ -273,6 +273,50 @@ button:disabled {
     display: block;
 }
 
+.progress-container {
+    display: none;
+    max-width: 520px;
+    margin: 18px auto 0;
+    padding: 16px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.08);
+}
+
+.progress-container.show {
+    display: block;
+}
+
+.progress-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 14px;
+}
+
+.progress-percent {
+    color: #25c8ff;
+    font-weight: bold;
+    font-size: 16px;
+}
+
+.progress-bar {
+    width: 100%;
+    height: 12px;
+    background: #080d1a;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #7c5cff, #25c8ff);
+    border-radius: 20px;
+    transition: width .3s ease;
+}
+
 @media(max-width:700px) {
     main {
         margin-top: 30px;
@@ -347,16 +391,16 @@ button:disabled {
                         </thead>
                         <tbody>
                             <tr>
-                                <td>M4A Audio — High Quality</td>
-                                <td><a class="dl-action-btn" data-type="audio" data-quality="best">Download</a></td>
+                                <td>M4A Audio — Instant</td>
+                                <td><a class="dl-action-btn" data-mode="direct" data-type="audio" data-quality="best">Download</a></td>
                             </tr>
                             <tr>
                                 <td>MP3 — 320kbps</td>
-                                <td><a class="dl-action-btn" data-type="audio" data-quality="320">Download</a></td>
+                                <td><a class="dl-action-btn" data-mode="job" data-type="audio" data-quality="320">Download</a></td>
                             </tr>
                             <tr>
                                 <td>MP3 — 128kbps</td>
-                                <td><a class="dl-action-btn" data-type="audio" data-quality="128">Download</a></td>
+                                <td><a class="dl-action-btn" data-mode="job" data-type="audio" data-quality="128">Download</a></td>
                             </tr>
                         </tbody>
                     </table>
@@ -373,22 +417,32 @@ button:disabled {
                         <tbody>
                             <tr>
                                 <td>MP4 — 720p HD (Instant)</td>
-                                <td><a class="dl-action-btn" data-type="video" data-quality="720">Download</a></td>
+                                <td><a class="dl-action-btn" data-mode="direct" data-type="video" data-quality="720">Download</a></td>
                             </tr>
                             <tr>
                                 <td>MP4 — 360p (Fastest)</td>
-                                <td><a class="dl-action-btn" data-type="video" data-quality="360">Download</a></td>
+                                <td><a class="dl-action-btn" data-mode="direct" data-type="video" data-quality="360">Download</a></td>
                             </tr>
                             <tr>
                                 <td>MP4 — 1080p Full HD</td>
-                                <td><a class="dl-action-btn" data-type="video" data-quality="1080">Download</a></td>
+                                <td><a class="dl-action-btn" data-mode="job" data-type="video" data-quality="1080">Download</a></td>
                             </tr>
                             <tr>
                                 <td>MP4 — 480p</td>
-                                <td><a class="dl-action-btn" data-type="video" data-quality="480">Download</a></td>
+                                <td><a class="dl-action-btn" data-mode="job" data-type="video" data-quality="480">Download</a></td>
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <div id="progressContainer" class="progress-container">
+                <div class="progress-top">
+                    <span id="progressStatus">Preparing...</span>
+                    <span id="progressPercent" class="progress-percent">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div id="progressBar" class="progress-fill"></div>
                 </div>
             </div>
         </div>
@@ -408,8 +462,13 @@ const resultArea = document.getElementById("resultArea");
 const thumbnail = document.getElementById("thumbnail");
 const title = document.getElementById("title");
 const channel = document.getElementById("channel");
+const progressContainer = document.getElementById("progressContainer");
+const progressBar = document.getElementById("progressBar");
+const progressPercent = document.getElementById("progressPercent");
+const progressStatus = document.getElementById("progressStatus");
 
 let videoData = null;
+let progressTimer = null;
 
 function showError(message) {
     errorBox.textContent = message;
@@ -460,6 +519,7 @@ form.addEventListener("submit", async function(event) {
     hideError();
     hideNotice();
     resultArea.classList.remove("show");
+    progressContainer.classList.remove("show");
     videoData = null;
 
     const url = urlInput.value.trim();
@@ -489,7 +549,7 @@ form.addEventListener("submit", async function(event) {
         channel.textContent = data.channel || "YouTube";
         resultArea.classList.add("show");
 
-        document.querySelectorAll(".dl-action-btn").forEach((link) => {
+        document.querySelectorAll(".dl-action-btn[data-mode='direct']").forEach((link) => {
             const params = new URLSearchParams({
                 url: videoData.url,
                 type: link.dataset.type,
@@ -507,14 +567,87 @@ form.addEventListener("submit", async function(event) {
 });
 
 document.querySelectorAll(".dl-action-btn").forEach((link) => {
-    link.addEventListener("click", function(e) {
+    link.addEventListener("click", async function(e) {
         if (!videoData) {
             e.preventDefault();
             showError("Get the video information first.");
             return;
         }
+
         hideError();
-        showNotice("Downloading directly to your Downloads folder...");
+        hideNotice();
+
+        if (link.dataset.mode === "direct") {
+            showNotice("Downloading directly to your Downloads folder...");
+            return;
+        }
+
+        e.preventDefault();
+        progressContainer.classList.add("show");
+        progressBar.style.width = "0%";
+        progressPercent.textContent = "0%";
+        progressStatus.textContent = "Starting...";
+
+        try {
+            const response = await fetch(API_BASE + "/api/download/start", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    url: videoData.url,
+                    type: link.dataset.type,
+                    quality: link.dataset.quality
+                })
+            });
+
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || "Could not start download.");
+            }
+
+            const jobId = data.jobId;
+            if (progressTimer) clearInterval(progressTimer);
+
+            progressTimer = setInterval(async function() {
+                try {
+                    const statusResponse = await fetch(
+                        API_BASE + "/api/download/status/" + encodeURIComponent(jobId),
+                        { cache: "no-store" }
+                    );
+                    const statusData = await statusResponse.json();
+
+                    if (!statusResponse.ok) {
+                        throw new Error(statusData.error || "Progress error.");
+                    }
+
+                    const progress = Number(statusData.progress || 0);
+                    progressBar.style.width = progress + "%";
+                    progressPercent.textContent = progress + "%";
+                    progressStatus.textContent = statusData.status || "Downloading...";
+
+                    if (statusData.finished) {
+                        clearInterval(progressTimer);
+                        progressTimer = null;
+
+                        if (statusData.error) {
+                            throw new Error(statusData.error);
+                        }
+
+                        progressBar.style.width = "100%";
+                        progressPercent.textContent = "100%";
+                        progressStatus.textContent = "Download complete!";
+                        window.location.href = API_BASE + "/api/download/file/" + encodeURIComponent(jobId);
+                    }
+                } catch (err) {
+                    clearInterval(progressTimer);
+                    progressTimer = null;
+                    showError(err.message);
+                    progressStatus.textContent = "Download failed";
+                }
+            }, 800);
+        } catch (err) {
+            showError(err.message);
+            progressStatus.textContent = "Download failed";
+        }
     });
 });
 
