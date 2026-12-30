@@ -71,6 +71,13 @@ function extractVideoId(value) {
     }
 }
 
+function buildWatchUrl(videoId, fallbackUrl) {
+    if (!videoId) return fallbackUrl;
+    const u = new URL("https://youtube.com");
+    u.searchParams.set("v", videoId);
+    return u.toString();
+}
+
 function runYtDlp(args) {
     return new Promise((resolve, reject) => {
         const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
@@ -104,19 +111,25 @@ app.post("/api/info", async (req, res) => {
         }
 
         const videoId = extractVideoId(rawUrl);
-        const cleanUrl = videoId ? "https://youtube.com" + videoId : rawUrl;
+        const cleanUrl = buildWatchUrl(videoId, rawUrl);
 
-        const oembedUrl = "https://youtube.com" + encodeURIComponent(cleanUrl) + "&format=json";
-        const oembedRes = await fetch(oembedUrl);
+        const oembed = new URL("https://youtube.com");
+        oembed.searchParams.set("url", cleanUrl);
+        oembed.searchParams.set("format", "json");
+
+        const oembedRes = await fetch(oembed.toString());
 
         if (oembedRes.ok) {
             const data = await oembedRes.json();
+            const thumb = videoId
+                ? "https://ytimg.com" + videoId + "/hqdefault.jpg"
+                : (data.thumbnail_url || "");
             return res.json({
                 success: true,
                 id: videoId || "",
                 title: data.title || "YouTube Video",
                 channel: data.author_name || "YouTube",
-                thumbnail: videoId ? "https://ytimg.com" + videoId + "/hqdefault.jpg" : (data.thumbnail_url || ""),
+                thumbnail: thumb,
                 url: cleanUrl
             });
         }
@@ -142,11 +155,11 @@ app.get("/api/download/direct", async (req, res) => {
         }
 
         const videoId = extractVideoId(rawUrl);
-        const cleanUrl = videoId ? "https://youtube.com" + videoId : rawUrl;
+        const cleanUrl = buildWatchUrl(videoId, rawUrl);
         const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
         const ext = type === "audio" ? "m4a" : "mp4";
 
-        // Flush attachment headers immediately so Google Chrome opens the Downloads bar right away
+        // Flush attachment headers immediately so Chrome opens the Downloads bar right away
         res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
         res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
         res.setHeader("X-Accel-Buffering", "no");
