@@ -122,8 +122,9 @@ app.post("/api/info", async (req, res) => {
         if (oembedRes.ok) {
             const data = await oembedRes.json();
             const thumb = videoId
-                ? new URL("/vi/" + videoId + "/hqdefault.jpg", "https://ytimg.com").toString()
-                : (data.thumbnail_url || "");
+    ? new URL("/vi/" + videoId + "/hqdefault.jpg", "https://ytimg.com").toString()
+    : (data.thumbnail_url || "");
+
             return res.json({
                 success: true,
                 id: videoId || "",
