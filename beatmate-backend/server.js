@@ -364,24 +364,29 @@ app.post("/api/download/start", async (req, res) => {
         const jobId = createJobId();
         const output = path.join(DOWNLOAD_DIR, `${jobId}-%(title)s.%(ext)s`);
 
-        let format = "bestvideo*+bestaudio/best";
+              let format = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best";
         if (type === "audio") {
             format = "bestaudio/best";
         } else if (["1080", "720", "480", "360"].includes(quality)) {
-            format = `bestvideo[height<=${quality}]+bestaudio/best`;
+            format = "bestvideo[height<=" + quality + "]+bestaudio/best[height<=" + quality + "]/best";
         }
 
-        const args = [
+
+          const args = [
             ...getCookieArgs(),
             "--no-playlist",
             "--newline",
             "--progress",
             "--no-warnings",
             "--no-check-certificates",
+            "--concurrent-fragments", "1",
+            "--buffer-size", "16K",
             "--ffmpeg-location", FFMPEG,
+            "--postprocessor-args", "ffmpeg:-threads 1",
             "-f", format,
             "-o", output
         ];
+
 
         if (type === "audio") {
             const bitrate = ["320", "256", "128"].includes(quality) ? `${quality}K` : "192K";
