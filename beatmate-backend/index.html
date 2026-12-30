@@ -186,56 +186,13 @@ button:disabled {
     margin-top: 15px;
     padding: 12px;
     border-radius: 10px;
-    color: #7dd3fc;
-    background: rgba(37,200,255,.1);
+    color: #4ade80;
+    background: rgba(74,222,128,.1);
     text-align: left;
 }
 
 .notice.show {
     display: block;
-}
-
-.progress-container {
-    display: none;
-    margin-top: 20px;
-    padding: 20px;
-    border-radius: 15px;
-    background: rgba(255,255,255,.04);
-    border: 1px solid rgba(255,255,255,.08);
-}
-
-.progress-container.show {
-    display: block;
-}
-
-.progress-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-    font-size: 14px;
-}
-
-.progress-percent {
-    color: #25c8ff;
-    font-weight: bold;
-    font-size: 18px;
-}
-
-.progress-bar {
-    width: 100%;
-    height: 14px;
-    background: #080d1a;
-    border-radius: 20px;
-    overflow: hidden;
-}
-
-.progress-fill {
-    width: 0%;
-    height: 100%;
-    background: linear-gradient(90deg, #7c5cff, #25c8ff);
-    border-radius: 20px;
-    transition: width .3s ease;
 }
 
 .features {
@@ -296,7 +253,7 @@ button:disabled {
 
 <main>
     <div class="badge">
-        FAST • SIMPLE • DIRECT STREAMING
+        FAST • INSTANT BROWSER DOWNLOAD
     </div>
 
     <h1>
@@ -306,7 +263,7 @@ button:disabled {
     </h1>
 
     <p class="subtitle">
-        Paste a YouTube URL, choose video or audio, select your quality, and download immediately.
+        Paste a YouTube URL, choose video or audio, select your quality, and download directly to your Downloads folder.
     </p>
 
     <div class="card">
@@ -323,10 +280,10 @@ button:disabled {
                 </select>
 
                 <select id="quality">
-                    <option value="720">720p (Instant)</option>
+                    <option value="720">720p HD</option>
                     <option value="360">360p (Fastest)</option>
-                    <option value="1080">1080p (HD Merge)</option>
-                    <option value="480">480p (Merge)</option>
+                    <option value="1080">1080p Full HD</option>
+                    <option value="480">480p</option>
                 </select>
 
                 <button id="downloadButton" type="button" disabled>
@@ -345,22 +302,12 @@ button:disabled {
                 <p id="channel"></p>
             </div>
         </div>
-
-        <div id="progressContainer" class="progress-container">
-            <div class="progress-top">
-                <span id="progressStatus">Preparing...</span>
-                <span id="progressPercent" class="progress-percent">0%</span>
-            </div>
-            <div class="progress-bar">
-                <div id="progressBar" class="progress-fill"></div>
-            </div>
-        </div>
     </div>
 
     <div class="features">
         <div class="feature">
             <h3>⚡ Instant</h3>
-            <p>Direct browser streaming for Audio, 720p, and 360p.</p>
+            <p>Starts downloading directly into your browser Downloads immediately.</p>
         </div>
         <div class="feature">
             <h3>🎵 Audio</h3>
@@ -389,13 +336,8 @@ const videoBox = document.getElementById("video");
 const thumbnail = document.getElementById("thumbnail");
 const title = document.getElementById("title");
 const channel = document.getElementById("channel");
-const progressContainer = document.getElementById("progressContainer");
-const progressBar = document.getElementById("progressBar");
-const progressPercent = document.getElementById("progressPercent");
-const progressStatus = document.getElementById("progressStatus");
 
 let videoData = null;
-let progressTimer = null;
 
 function showError(message) {
     errorBox.textContent = message;
@@ -441,7 +383,6 @@ form.addEventListener("submit", async function(event) {
     hideError();
     hideNotice();
     videoBox.classList.remove("show");
-    progressContainer.classList.remove("show");
     downloadButton.disabled = true;
     videoData = null;
 
@@ -484,119 +425,33 @@ typeInput.addEventListener("change", function() {
     qualityInput.disabled = (typeInput.value === "audio");
 });
 
-downloadButton.addEventListener("click", async function() {
+downloadButton.addEventListener("click", function() {
     if (!videoData) {
         showError("Get the video information first.");
         return;
     }
 
     hideError();
-    hideNotice();
 
-    const selectedType = typeInput.value;
-    const selectedQuality = qualityInput.value;
+    const params = new URLSearchParams({
+        url: videoData.url,
+        type: typeInput.value,
+        quality: qualityInput.value,
+        title: videoData.title || "beatmate-media"
+    });
 
-    if (selectedType === "audio" || selectedQuality === "360" || selectedQuality === "720") {
-        const params = new URLSearchParams({
-            url: videoData.url,
-            type: selectedType,
-            quality: selectedQuality,
-            title: videoData.title || "beatmate-media"
-        });
+    showNotice("Downloading directly to your Downloads folder...");
 
-        showNotice("Starting download in your browser...");
-        window.location.href = API_BASE + "/api/download/direct?" + params.toString();
-        return;
-    }
-
-    progressContainer.classList.add("show");
-    progressBar.style.width = "0%";
-    progressPercent.textContent = "0%";
-    progressStatus.textContent = "Starting " + selectedQuality + "p merge...";
-    downloadButton.disabled = true;
-
-    try {
-        const response = await fetch(API_BASE + "/api/download/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                url: videoData.url,
-                type: selectedType,
-                quality: selectedQuality
-            })
-        });
-
-        const data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.error || "Could not start download.");
-        }
-
-        const jobId = data.jobId;
-        progressStatus.textContent = "Downloading " + selectedQuality + "p...";
-
-        progressTimer = setInterval(async function() {
-            try {
-                const statusResponse = await fetch(
-                    API_BASE + "/api/download/status/" + encodeURIComponent(jobId),
-                    { cache: "no-store" }
-                );
-                const statusData = await statusResponse.json();
-
-                if (!statusResponse.ok) {
-                    throw new Error(statusData.error || "Progress error.");
-                }
-
-                const progress = Number(statusData.progress || 0);
-                progressBar.style.width = progress + "%";
-                progressPercent.textContent = progress + "%";
-
-                let message = statusData.status || "Downloading...";
-                if (statusData.speed) {
-                    message += " • " + statusData.speed;
-                }
-                progressStatus.textContent = message;
-
-                if (statusData.finished) {
-                    clearInterval(progressTimer);
-                    progressTimer = null;
-
-                    if (statusData.error) {
-                        throw new Error(statusData.error);
-                    }
-
-                    progressBar.style.width = "100%";
-                    progressPercent.textContent = "100%";
-                    progressStatus.textContent = "Download complete!";
-                    downloadButton.disabled = false;
-
-                    window.location.href = API_BASE + "/api/download/file/" + encodeURIComponent(jobId);
-                }
-            } catch (error) {
-                clearInterval(progressTimer);
-                progressTimer = null;
-                showError(error.message);
-                progressStatus.textContent = "Download failed";
-                downloadButton.disabled = false;
-            }
-        }, 700);
-    } catch (error) {
-        showError(error.message);
-        progressStatus.textContent = "Download failed";
-        downloadButton.disabled = false;
-    }
+    // Create a hidden anchor click to force immediate browser download dialog/manager
+    const link = document.createElement("a");
+    link.href = API_BASE + "/api/download/direct?" + params.toString();
+    link.setAttribute("download", "");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 });
 
-(function () {
-    function clearProgress() {
-        const text = progressStatus.textContent.trim();
-        if (text === "Download complete!" || text === "Download failed") {
-            progressContainer.classList.remove("show");
-        }
-        hideNotice();
-    }
-    getButton.addEventListener("click", clearProgress);
-    urlInput.addEventListener("input", clearProgress);
-})();
+urlInput.addEventListener("input", hideNotice);
 </script>
 </body>
 </html>
