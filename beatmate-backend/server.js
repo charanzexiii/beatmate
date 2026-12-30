@@ -576,5 +576,3 @@ app.get("/api/download/file/:jobId", (req, res) => {
 app.listen(PORT, "0.0.0.0", () => {
     console.log("Server running on port " + PORT);
 });
-server.js
-Displaying server.js.
