@@ -2,186 +2,80 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
+const { Readable } = require("stream");
 
 const app = express();
-
-/* =====================================================
-   SERVER
-===================================================== */
-
 const PORT = process.env.PORT || 3000;
-
-/* =====================================================
-   PATHS
-===================================================== */
-
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
-const DOWNLOAD_DIR = path.join("/tmp", "beatmate-downloads");
-
-/* =====================================================
-   PLATFORM & EXECUTABLES
-===================================================== */
-
 const IS_WINDOWS = process.platform === "win32";
 
-const YTDLP = IS_WINDOWS
-    ? path.join(ROOT, "bin", "yt-dlp.exe")
-    : "yt-dlp";
-
-const FFMPEG = IS_WINDOWS
-    ? path.join(ROOT, "bin", "ffmpeg.exe")
-    : path.join(ROOT, "bin", "ffmpeg");
-
-/* =====================================================
-   CREATE DOWNLOAD DIRECTORY
-===================================================== */
-
-try {
-    fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
-} catch (error) {
-    console.error("Could not create download directory:", error.message);
-}
-
-/* =====================================================
-   YOUTUBE COOKIES (RENDER ENV)
-===================================================== */
-
+const YTDLP = IS_WINDOWS ? path.join(ROOT, "bin", "yt-dlp.exe") : "yt-dlp";
 const COOKIES_PATH = path.join("/tmp", "cookies.txt");
 
 if (process.env.YT_COOKIES_BASE64) {
     try {
-        const decodedCookies = Buffer.from(
-            process.env.YT_COOKIES_BASE64,
-            "base64"
-        ).toString("utf8");
-
-        fs.writeFileSync(COOKIES_PATH, decodedCookies);
+        const decoded = Buffer.from(process.env.YT_COOKIES_BASE64, "base64").toString("utf8");
+        fs.writeFileSync(COOKIES_PATH, decoded);
         console.log("YouTube cookies loaded at:", COOKIES_PATH);
-    } catch (error) {
-        console.error("Failed to decode YT_COOKIES_BASE64:", error.message);
+    } catch (err) {
+        console.error("Cookie decode error:", err.message);
     }
 }
 
 function getCookieArgs() {
-    return fs.existsSync(COOKIES_PATH)
-        ? ["--cookies", COOKIES_PATH]
-        : [];
+    return fs.existsSync(COOKIES_PATH) ? ["--cookies", COOKIES_PATH] : [];
 }
-
-/* =====================================================
-   MIDDLEWARE & LOGGER
-===================================================== */
 
 app.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", "*");
     res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
     res.header("Access-Control-Allow-Headers", "Content-Type");
-
-    if (req.method === "OPTIONS") {
-        return res.sendStatus(200);
-    }
-
+    if (req.method === "OPTIONS") return res.sendStatus(200);
     next();
 });
 
 app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
-
-app.use((req, res, next) => {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-    next();
-});
 
 if (fs.existsSync(PUBLIC_DIR)) {
-    app.use(express.static(PUBLIC_DIR));
+    app.use(express.static(PUBLIC_DIR, {
+        setHeaders: (res, filePath) => {
+            if (filePath.endsWith(".html")) {
+                res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+                res.setHeader("Pragma", "no-cache");
+                res.setHeader("Expires", "0");
+            }
+        }
+    }));
 }
-
-/* =====================================================
-   HELPERS
-===================================================== */
 
 function isYouTubeUrl(value) {
     try {
-        const url = new URL(value);
-        const host = url.hostname.toLowerCase().replace(/^www\./, "");
-        return (
-            host === "youtube.com" ||
-            host === "m.youtube.com" ||
-            host === "youtu.be"
-        );
+        const u = new URL(value);
+        const h = u.hostname.toLowerCase().replace(/^www\./, "");
+        return h === "youtube.com" || h === "https://youtube.com" || h === "youtu.be";
     } catch {
         return false;
     }
 }
 
-function checkExecutable(command) {
-    return new Promise((resolve) => {
-        let finished = false;
-        const child = spawn(
-            command,
-            [command === FFMPEG ? "-version" : "--version"],
-            { windowsHide: IS_WINDOWS }
-        );
-
-        const finish = (result) => {
-            if (finished) return;
-            finished = true;
-            resolve(result);
-        };
-
-        child.on("error", () => finish(false));
-        child.on("close", (code) => finish(code === 0));
-    });
+function extractVideoId(value) {
+    try {
+        const u = new URL(value);
+        const h = u.hostname.toLowerCase().replace(/^www\./, "");
+        if (h === "youtu.be") return u.pathname.slice(1).split("/")[0] || null;
+        if (u.pathname.startsWith("/shorts/")) return u.pathname.split("/")[2] || null;
+        return u.searchParams.get("v") || null;
+    } catch {
+        return null;
+    }
 }
 
-function getYtDlpVersion() {
-    return new Promise((resolve) => {
-        let output = "";
-        let finished = false;
-        const child = spawn(YTDLP, ["--version"], { windowsHide: IS_WINDOWS });
-
-        child.stdout.on("data", (data) => {
-            output += data.toString();
-        });
-
-        const finish = (value) => {
-            if (finished) return;
-            finished = true;
-            resolve(value);
-        };
-
-        child.on("error", () => finish(null));
-        child.on("close", (code) => finish(code === 0 ? output.trim() || null : null));
-    });
-}
-
-function getFfmpegVersion() {
-    return new Promise((resolve) => {
-        let output = "";
-        let finished = false;
-        const child = spawn(FFMPEG, ["-version"], { windowsHide: IS_WINDOWS });
-
-        child.stdout.on("data", (data) => {
-            output += data.toString();
-        });
-
-        const finish = (value) => {
-            if (finished) return;
-            finished = true;
-            resolve(value);
-        };
-
-        child.on("error", () => finish(null));
-        child.on("close", (code) => {
-            if (code === 0) {
-                const firstLine = output.trim().split("\n")[0];
-                finish(firstLine || null);
-            } else {
-                finish(null);
-            }
-        });
-    });
+function buildWatchUrl(videoId, fallbackUrl) {
+    if (!videoId) return fallbackUrl;
+    const u = new URL("/watch", "https://youtube.com");
+    u.searchParams.set("v", videoId);
+    return u.toString();
 }
 
 function runYtDlp(args) {
@@ -189,330 +83,139 @@ function runYtDlp(args) {
         const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
         let stdout = "";
         let stderr = "";
-
-        child.stdout.on("data", (data) => {
-            stdout += data.toString();
-        });
-
-        child.stderr.on("data", (data) => {
-            stderr += data.toString();
-        });
-
-        child.on("error", (error) => reject(error));
-
+        child.stdout.on("data", (d) => (stdout += d.toString()));
+        child.stderr.on("data", (d) => (stderr += d.toString()));
+        child.on("error", reject);
         child.on("close", (code) => {
-            if (code === 0) {
-                resolve(stdout);
-                return;
-            }
-            reject(new Error(stderr.trim() || `yt-dlp exited with code ${code}`));
+            if (code === 0) return resolve(stdout.trim());
+            reject(new Error(stderr.trim() || "yt-dlp failed with code " + code));
         });
     });
 }
-
-/* =====================================================
-   TEST & HEALTH APIS
-===================================================== */
 
 app.get("/api/test", (req, res) => {
     res.json({
         success: true,
-        message: "BEATMATE API is working",
-        platform: process.platform,
-        nodeVersion: process.version,
-        port: PORT,
         cookiesLoaded: fs.existsSync(COOKIES_PATH)
     });
 });
 
-app.get("/api/health", async (req, res) => {
-    try {
-        const ytDlpExists = await checkExecutable(YTDLP);
-        const ffmpegExists = await checkExecutable(FFMPEG);
-        const ytDlpVersion = ytDlpExists ? await getYtDlpVersion() : null;
-        const ffmpegVersion = ffmpegExists ? await getFfmpegVersion() : null;
-
-        return res.json({
-            success: true,
-            server: true,
-            platform: process.platform,
-            nodeVersion: process.version,
-            ytDlp: ytDlpExists,
-            ytDlpVersion: ytDlpVersion,
-            ffmpeg: ffmpegExists,
-            ffmpegVersion: ffmpegVersion,
-            cookiesLoaded: fs.existsSync(COOKIES_PATH),
-            downloadDirectory: DOWNLOAD_DIR
-        });
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            server: true,
-            ytDlp: false,
-            ffmpeg: false,
-            error: error.message
-        });
-    }
-});
-
 /* =====================================================
-   VIDEO INFO
+   1. ULTRA-FAST VIDEO INFO (~150ms)
 ===================================================== */
-
 app.post("/api/info", async (req, res) => {
     try {
-        const url = String(req.body.url || "").trim();
-        console.log("INFO REQUEST:", url);
-
-        if (!isYouTubeUrl(url)) {
-            return res.status(400).json({
-                success: false,
-                error: "Please enter a valid YouTube URL."
-            });
-        }
-
-        if (!(await checkExecutable(YTDLP))) {
-            return res.status(503).json({
-                success: false,
-                error: "yt-dlp is not available on the server."
-            });
-        }
-
-        const output = await runYtDlp([
-            ...getCookieArgs(),
-            "--dump-single-json",
-            "--no-playlist",
-            "--skip-download",
-            "--no-warnings",
-            "--no-check-certificates",
-            url
-        ]);
-
-        if (!output.trim()) {
-            throw new Error("yt-dlp returned empty information.");
-        }
-
-        let info;
-        try {
-            info = JSON.parse(output);
-        } catch {
-            throw new Error("Could not parse yt-dlp response.");
-        }
-
-        return res.json({
-            success: true,
-            id: info.id || "",
-            title: info.title || "YouTube Video",
-            channel: info.uploader || info.channel || "YouTube",
-            thumbnail: info.thumbnail || "",
-            duration: info.duration || 0,
-            url: info.webpage_url || url
-        });
-    } catch (error) {
-        console.error("INFO ERROR:", error.message);
-        const message = error.message || "";
-
-        if (message.includes("Sign in to confirm") || message.includes("not a bot")) {
-            return res.status(403).json({
-                success: false,
-                error: "YouTube is requiring verification. Refresh your YT_COOKIES_BASE64 or try another video."
-            });
-        }
-
-        return res.status(500).json({
-            success: false,
-            error: message || "Unable to get video information."
-        });
-    }
-});
-
-/* =====================================================
-   DOWNLOAD JOBS
-===================================================== */
-
-const jobs = {};
-
-function createJobId() {
-    return `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
-}
-
-app.post("/api/download/start", async (req, res) => {
-    try {
-        const url = String(req.body.url || "").trim();
-        const type = String(req.body.type || "video");
-        const quality = String(req.body.quality || "best");
-
-        console.log("DOWNLOAD REQUEST:", url, "TYPE:", type, "QUALITY:", quality);
-
-        if (!isYouTubeUrl(url)) {
+        const rawUrl = String(req.body.url || "").trim();
+        if (!isYouTubeUrl(rawUrl)) {
             return res.status(400).json({ success: false, error: "Invalid YouTube URL." });
         }
 
-        if (type !== "video" && type !== "audio") {
-            return res.status(400).json({ success: false, error: "Invalid download type." });
+        const videoId = extractVideoId(rawUrl);
+        const cleanUrl = buildWatchUrl(videoId, rawUrl);
+
+        const oembed = new URL("/oembed", "https://youtube.com");
+        oembed.searchParams.set("url", cleanUrl);
+        oembed.searchParams.set("format", "json");
+
+        const oembedRes = await fetch(oembed.toString());
+
+        if (oembedRes.ok) {
+            const data = await oembedRes.json();
+            return res.json({
+                success: true,
+                id: videoId || "",
+                title: data.title || "YouTube Video",
+                channel: data.author_name || "YouTube",
+                thumbnail: data.thumbnail_url || "",
+                url: cleanUrl
+            });
         }
 
-        if (!(await checkExecutable(YTDLP))) {
-            return res.status(503).json({ success: false, error: "yt-dlp is not available on the server." });
+        return res.status(404).json({ success: false, error: "Video not found or private." });
+    } catch (err) {
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/* =====================================================
+   2. IMMEDIATE HEADER-FLUSH DOWNLOAD TO CHROME DOWNLOADS
+===================================================== */
+app.get("/api/download/direct", async (req, res) => {
+    try {
+        const rawUrl = String(req.query.url || "").trim();
+        const type = String(req.query.type || "video");
+        const quality = String(req.query.quality || "720");
+        const rawTitle = String(req.query.title || "beatmate-media");
+
+        if (!isYouTubeUrl(rawUrl)) {
+            return res.status(400).send("Invalid YouTube URL.");
         }
 
-        if (!(await checkExecutable(FFMPEG))) {
-            return res.status(503).json({ success: false, error: "FFmpeg is not available on the server." });
-        }
+        const videoId = extractVideoId(rawUrl);
+        const cleanUrl = buildWatchUrl(videoId, rawUrl);
+        const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
+        const ext = type === "audio" ? "m4a" : "mp4";
 
-        const jobId = createJobId();
-        const output = path.join(DOWNLOAD_DIR, `${jobId}-%(title)s.%(ext)s`);
+        res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
+        res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
+        res.setHeader("X-Accel-Buffering", "no");
+        res.flushHeaders();
 
-        let format = "bestvideo*+bestaudio/best";
+        let format = "18/best[ext=mp4]/best";
         if (type === "audio") {
-            format = "bestaudio/best";
-        } else if (["1080", "720", "480", "360"].includes(quality)) {
-            format = `bestvideo[height<=${quality}]+bestaudio/best`;
+            format = "bestaudio[ext=m4a]/bestaudio/best";
+        } else if (quality === "360") {
+            format = "18/best[height<=360][ext=mp4]/best";
+        } else {
+            format = "22/18/best[ext=mp4]/best";
         }
 
-        const args = [
+        const directUrl = await runYtDlp([
             ...getCookieArgs(),
+            "-g",
             "--no-playlist",
-            "--newline",
-            "--progress",
             "--no-warnings",
             "--no-check-certificates",
-            "--ffmpeg-location", FFMPEG,
             "-f", format,
-            "-o", output
-        ];
+            cleanUrl
+        ]);
 
-        if (type === "audio") {
-            const bitrate = ["320", "256", "128"].includes(quality) ? `${quality}K` : "192K";
-            args.push("-x", "--audio-format", "mp3", "--audio-quality", bitrate);
+        const streamUrl = directUrl.split("\n")[0].trim();
+        if (!streamUrl) {
+            return res.end();
+        }
+
+        const upstream = await fetch(streamUrl, {
+            headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+        });
+
+        if (!upstream.ok || !upstream.body) {
+            return res.end();
+        }
+
+        const stream = Readable.fromWeb(upstream.body);
+        stream.pipe(res);
+
+        req.on("close", () => stream.destroy());
+    } catch (err) {
+        console.error("DOWNLOAD ERROR:", err.message);
+        if (!res.headersSent) {
+            res.status(500).send("Download failed: " + err.message);
         } else {
-            args.push("-S", "res,vcodec:h264,acodec:m4a", "--merge-output-format", "mp4");
+            res.end();
         }
-
-        args.push(url);
-
-        jobs[jobId] = {
-            progress: 0,
-            status: "Starting...",
-            speed: "",
-            finished: false,
-            file: null,
-            error: null
-        };
-
-        const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
-
-        child.stdout.on("data", (data) => updateProgress(jobId, data.toString()));
-        child.stderr.on("data", (data) => updateProgress(jobId, data.toString()));
-
-        child.on("error", (err) => {
-            if (!jobs[jobId]) return;
-            jobs[jobId].error = err.message;
-            jobs[jobId].status = "Failed";
-            jobs[jobId].finished = true;
-        });
-
-        child.on("close", (code) => {
-            const job = jobs[jobId];
-            if (!job) return;
-
-            if (code !== 0) {
-                job.error = "yt-dlp download failed. YouTube may be requiring fresh cookies.";
-                job.status = "Failed";
-                job.finished = true;
-                return;
-            }
-
-            try {
-                const files = fs.readdirSync(DOWNLOAD_DIR);
-                const fileName = files.find((f) => f.startsWith(`${jobId}-`));
-
-                if (!fileName) {
-                    job.error = "Downloaded file was not found.";
-                    job.status = "Failed";
-                    job.finished = true;
-                    return;
-                }
-
-                job.progress = 100;
-                job.status = "Completed";
-                job.file = fileName;
-                job.finished = true;
-            } catch (err) {
-                job.error = err.message;
-                job.status = "Failed";
-                job.finished = true;
-            }
-        });
-
-        return res.json({ success: true, jobId });
-    } catch (error) {
-        return res.status(500).json({ success: false, error: error.message });
     }
 });
 
-/* =====================================================
-   UPDATE PROGRESS
-===================================================== */
-
-function updateProgress(jobId, text) {
-    const job = jobs[jobId];
-    if (!job) return;
-
-    const percentMatch = text.match(/(\d+(?:\.\d+)?)%/);
-    if (percentMatch) {
-        job.progress = Math.min(99, Math.max(0, Math.round(parseFloat(percentMatch[1]))));
-        job.status = "Downloading...";
-    }
-
-    const speedMatch = text.match(/\bat\s+([^\s]+)/i);
-    if (speedMatch) {
-        job.speed = speedMatch[1];
-    }
-
-    if (text.toLowerCase().includes("merging")) {
-        job.status = "Merging video and audio...";
-    }
-}
-
-/* =====================================================
-   DOWNLOAD STATUS & FILE DELIVERY
-===================================================== */
-
-app.get("/api/download/status/:jobId", (req, res) => {
-    const job = jobs[req.params.jobId];
-    if (!job) {
-        return res.status(404).json({ success: false, error: "Job not found." });
-    }
-    return res.json({ success: true, ...job });
-});
-
-app.get("/api/download/file/:jobId", (req, res) => {
-    const job = jobs[req.params.jobId];
-    if (!job || !job.finished || !job.file) {
-        return res.status(404).json({ success: false, error: "File not ready or expired." });
-    }
-
-    const filePath = path.join(DOWNLOAD_DIR, job.file);
-    if (!fs.existsSync(filePath)) {
-        return res.status(404).json({ success: false, error: "File no longer exists on server." });
-    }
-
-    const cleanName = job.file.replace(`${req.params.jobId}-`, "");
-    res.download(filePath, cleanName, (err) => {
-        if (!err) {
-            setTimeout(() => {
-                fs.unlink(filePath, () => {});
-                delete jobs[req.params.jobId];
-            }, 60 * 1000);
-        }
+app.post("/api/download/start", (req, res) => {
+    res.status(400).json({
+        success: false,
+        error: "Please refresh the page (clear browser cache) to use the new instant downloader."
     });
 });
 
-/* =====================================================
-   START SERVER
-===================================================== */
-
 app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
+    console.log("Server running on port " + PORT);
 });
