@@ -12,7 +12,7 @@ Link 1 👉 **[Open BEATMATE](https://onrender.com)**
 
 <p align="center">
   <a href="https://onrender.com">
-    <img src="beatmate.jpeg" alt="BEATMATE Website" width="900">
+    <img src="webposter.png" alt="BEATMATE Website" width="900">
   </a>
 </p>
 
