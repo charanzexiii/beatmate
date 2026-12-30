@@ -121,15 +121,12 @@ app.post("/api/info", async (req, res) => {
 
         if (oembedRes.ok) {
             const data = await oembedRes.json();
-            const thumb = videoId
-                ? ["https://", "https://ytimg.com", "/vi/", videoId, "/hqdefault.jpg"].join("")
-                : (data.thumbnail_url || "");
             return res.json({
                 success: true,
                 id: videoId || "",
                 title: data.title || "YouTube Video",
                 channel: data.author_name || "YouTube",
-                thumbnail: thumb,
+                thumbnail: data.thumbnail_url || "",
                 url: cleanUrl
             });
         }
@@ -159,7 +156,6 @@ app.get("/api/download/direct", async (req, res) => {
         const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
         const ext = type === "audio" ? "m4a" : "mp4";
 
-        // Flush attachment headers immediately so Chrome opens the Downloads bar right away
         res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
         res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
         res.setHeader("X-Accel-Buffering", "no");
