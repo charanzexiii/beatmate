@@ -1,6 +1,8 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
+const { randomUUID } = require("crypto");
 const { spawn } = require("child_process");
 
 const app = express();
@@ -122,85 +124,104 @@ app.post("/api/info", async (req, res) => {
 });
 
 /* =====================================================
-   2. IMMEDIATE STREAMING DOWNLOAD TO CHROME DOWNLOADS
+   2. DOWNLOAD JOBS (start -> status -> file)
 ===================================================== */
-app.get("/api/download/direct", (req, res) => {
-    try {
-        const rawUrl = String(req.query.url || "").trim();
-        const type = String(req.query.type || "video");
-        const quality = String(req.query.quality || "720");
-        const rawTitle = String(req.query.title || "beatmate-media");
+const jobs = new Map();
+const FFMPEG = path.join(ROOT, "bin", IS_WINDOWS ? "ffmpeg.exe" : "ffmpeg");
 
-        if (!isYouTubeUrl(rawUrl)) {
-            return res.status(400).send("Invalid YouTube URL.");
-        }
-
-        const videoId = extractVideoId(rawUrl);
-        const cleanUrl = buildWatchUrl(videoId, rawUrl);
-        const safeTitle = rawTitle.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || "beatmate-media";
-        const ext = type === "audio" ? "m4a" : "mp4";
-
-        // Flush attachment headers immediately so Chrome opens the Downloads bar right away
-        res.setHeader("Content-Disposition", 'attachment; filename="' + safeTitle + "." + ext + '"');
-        res.setHeader("Content-Type", type === "audio" ? "audio/mp4" : "video/mp4");
-        res.setHeader("X-Accel-Buffering", "no");
-        res.flushHeaders();
-
-        let format = "18/best[ext=mp4]/best";
-        if (type === "audio") {
-            format = "bestaudio[ext=m4a]/bestaudio/best";
-        } else if (quality === "360") {
-            format = "18/best[height<=360][ext=mp4]/best";
-        } else {
-            format = "22/18/best[ext=mp4]/best";
-        }
-
-        const args = [
-            ...getCookieArgs(),
-            "--no-playlist",
-            "--no-warnings",
-            "--no-check-certificates",
-            "-f", format,
-            "-o", "-",
-            cleanUrl
-        ];
-
-        const child = spawn(YTDLP, args, { windowsHide: IS_WINDOWS });
-
-        // Pipe yt-dlp's authenticated download stream straight into Chrome
-        child.stdout.pipe(res);
-
-        child.stderr.on("data", (data) => {
-            console.error("[YT-DLP STREAM]", data.toString().trim());
-        });
-
-        req.on("close", () => {
-            if (!child.killed) {
-                child.kill("SIGKILL");
-            }
-        });
-
-        child.on("close", (code) => {
-            if (code !== 0) {
-                console.error("yt-dlp stream exited with code:", code);
-            }
-            if (!res.writableEnded) {
-                res.end();
-            }
-        });
-    } catch (err) {
-        console.error("DOWNLOAD ERROR:", err.message);
-        if (!res.writableEnded) {
-            res.end();
-        }
-    }
-});
+function removeJob(id) {
+    const job = jobs.get(id);
+    if (!job) return;
+    jobs.delete(id);
+    fs.rm(job.dir, { recursive: true, force: true }, () => {});
+}
 
 app.post("/api/download/start", (req, res) => {
-    res.status(400).json({
-        success: false,
-        error: "Please refresh the page (clear browser cache) to use the new instant downloader."
+    const rawUrl = String(req.body.url || "").trim();
+    const type = req.body.type === "audio" ? "audio" : "video";
+    const quality = String(req.body.quality || "");
+
+    if (!isYouTubeUrl(rawUrl)) {
+        return res.status(400).json({ success: false, error: "Invalid YouTube URL." });
+    }
+
+    const id = randomUUID();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beatmate-"));
+    const job = { dir, progress: 0, status: "Starting...", speed: "", finished: false, error: null, file: null };
+    jobs.set(id, job);
+
+    const args = [...getCookieArgs(), "--no-playlist", "--newline", "--progress", "--windows-filenames",
+        "-o", path.join(dir, "%(title).150B.%(ext)s")];
+    if (fs.existsSync(FFMPEG)) args.push("--ffmpeg-location", FFMPEG);
+
+    if (type === "audio") {
+        const bitrate = ["320", "256", "128"].includes(quality) ? quality : "192";
+        args.push("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", bitrate + "K");
+    } else {
+        const height = ["1080", "720", "480", "360"].includes(quality) ? quality : "720";
+        // Prefer H.264 + AAC so the MP4 plays everywhere
+        args.push("-f", "bv*+ba/b", "-S", "res:" + height + ",vcodec:h264,acodec:m4a", "--merge-output-format", "mp4");
+    }
+    args.push(buildWatchUrl(extractVideoId(rawUrl), rawUrl));
+
+    let lastError = "";
+    const fail = (message) => {
+        job.error = message;
+        job.status = "Failed";
+        job.finished = true;
+        setTimeout(() => removeJob(id), 10 * 60 * 1000).unref();
+    };
+
+    const child = spawn(YTDLP, args, { windowsHide: true });
+
+    child.stdout.on("data", (data) => {
+        const text = data.toString();
+        const percent = [...text.matchAll(/(\d+(?:\.\d+)?)%/g)].pop();
+        if (percent) {
+            job.progress = Math.min(99, Math.round(Number(percent[1])));
+            job.status = "Downloading...";
+        }
+        const speed = text.match(/\bat\s+(\S+\/s)/);
+        if (speed) job.speed = speed[1];
+        if (/\[(Merger|ExtractAudio)\]/.test(text)) {
+            job.status = "Converting...";
+            job.speed = "";
+        }
     });
+
+    child.stderr.on("data", (data) => {
+        const text = data.toString();
+        console.error("[YT-DLP]", text.trim());
+        const line = text.split("\n").find((l) => l.startsWith("ERROR:"));
+        if (line) lastError = line.trim();
+    });
+
+    child.on("error", (err) => fail("Could not run yt-dlp: " + err.message));
+
+    child.on("close", (code) => {
+        if (job.finished) return;
+        if (code !== 0) return fail(lastError || "yt-dlp download failed.");
+        const wanted = type === "audio" ? ".mp3" : ".mp4";
+        const file = fs.readdirSync(dir).find((f) => f.endsWith(wanted));
+        if (!file) return fail("Converted file not found. Check that FFmpeg is installed.");
+        Object.assign(job, { file, progress: 100, status: "Completed", finished: true });
+        setTimeout(() => removeJob(id), 30 * 60 * 1000).unref();
+    });
+
+    res.json({ success: true, jobId: id });
+});
+
+app.get("/api/download/status/:jobId", (req, res) => {
+    const job = jobs.get(req.params.jobId);
+    if (!job) return res.status(404).json({ success: false, error: "Download job not found." });
+    const { progress, status, speed, finished, error } = job;
+    res.json({ success: true, progress, status, speed, finished, error });
+});
+
+app.get("/api/download/file/:jobId", (req, res) => {
+    const job = jobs.get(req.params.jobId);
+    if (!job || !job.file) return res.status(404).send("File not available.");
+    res.download(path.join(job.dir, job.file), job.file, () => removeJob(req.params.jobId));
 });
 
 app.listen(PORT, "0.0.0.0", () => {
