@@ -5,7 +5,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-pip ffmpeg ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip3 install --no-cache-dir --break-system-packages -U "yt-dlp[default]"
+# Install yt-dlp nightly with curl_cffi / impersonation support
+RUN pip3 install --no-cache-dir --break-system-packages -U --pre "yt-dlp[default,curl-cffi]"
 
 # Deno (yt-dlp needs it for YouTube)
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
