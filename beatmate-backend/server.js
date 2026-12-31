@@ -11,6 +11,17 @@ const IS_WINDOWS = process.platform === "win32";
 
 const YTDLP = IS_WINDOWS ? path.join(ROOT, "bin", "yt-dlp.exe") : "yt-dlp";
 const COOKIES_PATH = path.join("/tmp", "cookies.txt");
+const POT_SERVER_SCRIPT = "/opt/bgutil-pot/server/build/main.js";
+
+// Start local PO Token generator server on Render (Linux)
+if (!IS_WINDOWS && fs.existsSync(POT_SERVER_SCRIPT)) {
+    const potProc = spawn("node", [POT_SERVER_SCRIPT], {
+        stdio: "ignore",
+        detached: true
+    });
+    potProc.unref();
+    console.log("bgutil PO Token server started on http://127.0.0.1:4416");
+}
 
 // Decode cookies and enforce Unix LF line endings
 if (process.env.YT_COOKIES_BASE64) {
@@ -27,6 +38,15 @@ if (process.env.YT_COOKIES_BASE64) {
 
 function getCookieArgs() {
     return fs.existsSync(COOKIES_PATH) ? ["--cookies", COOKIES_PATH] : [];
+}
+
+function getYtExtractorArgs() {
+    // Use mweb + web clients with local bgutil PO Token HTTP provider
+    return [
+        "--extractor-args", "youtube:player_client=mweb,web",
+        "--extractor-args", "youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416",
+        "--remote-components", "ejs:github"
+    ];
 }
 
 app.use((req, res, next) => {
@@ -75,7 +95,7 @@ function extractVideoId(value) {
 
 function buildWatchUrl(videoId, fallbackUrl) {
     if (!videoId) return fallbackUrl;
-    const u = new URL("/watch", "https://www.youtube.com");
+    const u = new URL("/watch", "https://youtube.com");
     u.searchParams.set("v", videoId);
     return u.toString();
 }
@@ -88,6 +108,7 @@ app.get("/api/test", (req, res) => {
     res.json({
         success: true,
         cookiesLoaded: fs.existsSync(COOKIES_PATH),
+        potServerInstalled: fs.existsSync(POT_SERVER_SCRIPT),
         ytDlpVersion
     });
 });
@@ -96,9 +117,9 @@ app.get("/api/debug", (req, res) => {
     const testUrl = req.query.url || "https://youtube.com";
     const child = spawn(YTDLP, [
         ...getCookieArgs(),
+        ...getYtExtractorArgs(),
         "-v",
         "--simulate",
-        "--remote-components", "ejs:github",
         testUrl
     ]);
     let out = "";
@@ -122,7 +143,7 @@ app.post("/api/info", async (req, res) => {
         const videoId = extractVideoId(rawUrl);
         const cleanUrl = buildWatchUrl(videoId, rawUrl);
 
-        const oembed = new URL("/oembed", "https://www.youtube.com");
+        const oembed = new URL("/oembed", "https://youtube.com");
         oembed.searchParams.set("url", cleanUrl);
         oembed.searchParams.set("format", "json");
 
@@ -181,8 +202,7 @@ app.get("/api/download/direct", (req, res) => {
 
         const args = [
             ...getCookieArgs(),
-            "--extractor-args", "youtube:player_client=web_safari,mweb,web",
-            "--remote-components", "ejs:github",
+            ...getYtExtractorArgs(),
             "--no-playlist",
             "--no-warnings",
             "--no-check-certificates",
