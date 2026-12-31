@@ -12,7 +12,7 @@ RUN pip3 install --no-cache-dir --break-system-packages -U --pre "yt-dlp[default
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 
 # 4. Install & build bgutil PO Token HTTP server (Node.js)
-RUN git clone --single-branch --branch 1.2.2 https://github.com /opt/bgutil-pot \
+RUN git clone --depth 1 https://github.com /opt/bgutil-pot \
     && cd /opt/bgutil-pot/server \
     && npm ci \
     && npx tsc
