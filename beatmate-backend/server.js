@@ -54,8 +54,8 @@ if (fs.existsSync(PUBLIC_DIR)) {
 function isYouTubeUrl(value) {
     try {
         const u = new URL(value);
-        const h = u.hostname.toLowerCase().replace(/^www\./, "");
-        return h === "youtube.com" || h === "https://youtube.com" || h === "youtu.be";
+        const h = u.hostname.toLowerCase().replace(/^www\.|^m\./, "");
+        return h === "youtube.com" || h === "youtu.be";
     } catch {
         return false;
     }
@@ -64,7 +64,7 @@ function isYouTubeUrl(value) {
 function extractVideoId(value) {
     try {
         const u = new URL(value);
-        const h = u.hostname.toLowerCase().replace(/^www\./, "");
+        const h = u.hostname.toLowerCase().replace(/^www\.|^m\./, "");
         if (h === "youtu.be") return u.pathname.slice(1).split("/")[0] || null;
         if (u.pathname.startsWith("/shorts/")) return u.pathname.split("/")[2] || null;
         return u.searchParams.get("v") || null;
@@ -89,6 +89,23 @@ app.get("/api/test", (req, res) => {
         success: true,
         cookiesLoaded: fs.existsSync(COOKIES_PATH),
         ytDlpVersion
+    });
+});
+
+app.get("/api/debug", (req, res) => {
+    const testUrl = req.query.url || "https://youtube.com";
+    const child = spawn(YTDLP, [
+        ...getCookieArgs(),
+        "-v",
+        "--simulate",
+        "--remote-components", "ejs:github",
+        testUrl
+    ]);
+    let out = "";
+    child.stdout.on("data", (d) => (out += d.toString()));
+    child.stderr.on("data", (d) => (out += d.toString()));
+    child.on("close", (code) => {
+        res.type("text/plain").send(`Exit code: ${code}\n\n${out}`);
     });
 });
 
@@ -164,7 +181,7 @@ app.get("/api/download/direct", (req, res) => {
 
         const args = [
             ...getCookieArgs(),
-            "--extractor-args", "youtube:player_client=tv,web",
+            "--extractor-args", "youtube:player_client=web_safari,mweb,web",
             "--remote-components", "ejs:github",
             "--no-playlist",
             "--no-warnings",
