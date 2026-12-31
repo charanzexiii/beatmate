@@ -1,7 +1,7 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
-const { spawn } = require("child_process");
+const { spawn, execSync } = require("child_process");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -12,10 +12,13 @@ const IS_WINDOWS = process.platform === "win32";
 const YTDLP = IS_WINDOWS ? path.join(ROOT, "bin", "yt-dlp.exe") : "yt-dlp";
 const COOKIES_PATH = path.join("/tmp", "cookies.txt");
 
+// Decode cookies and enforce Unix LF line endings
 if (process.env.YT_COOKIES_BASE64) {
     try {
-        const decoded = Buffer.from(process.env.YT_COOKIES_BASE64, "base64").toString("utf8");
-        fs.writeFileSync(COOKIES_PATH, decoded);
+        const decoded = Buffer.from(process.env.YT_COOKIES_BASE64, "base64")
+            .toString("utf8")
+            .replace(/\r\n/g, "\n");
+        fs.writeFileSync(COOKIES_PATH, decoded, "utf8");
         console.log("YouTube cookies loaded at:", COOKIES_PATH);
     } catch (err) {
         console.error("Cookie decode error:", err.message);
@@ -78,9 +81,14 @@ function buildWatchUrl(videoId, fallbackUrl) {
 }
 
 app.get("/api/test", (req, res) => {
+    let ytDlpVersion = "unknown";
+    try {
+        ytDlpVersion = execSync(`${YTDLP} --version`).toString().trim();
+    } catch {}
     res.json({
         success: true,
-        cookiesLoaded: fs.existsSync(COOKIES_PATH)
+        cookiesLoaded: fs.existsSync(COOKIES_PATH),
+        ytDlpVersion
     });
 });
 
@@ -156,8 +164,9 @@ app.get("/api/download/direct", (req, res) => {
 
         const args = [
             ...getCookieArgs(),
+            "--extractor-args", "youtube:player_client=tv,web",
+            "--remote-components", "ejs:github",
             "--no-playlist",
-            "--no-check-formats",
             "--no-warnings",
             "--no-check-certificates",
             "--buffer-size", "64K",
